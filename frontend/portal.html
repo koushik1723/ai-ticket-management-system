@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unified Portal | AI Ticket System</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* Sidebar Layout Specifics */
+        .portal-container {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: 260px;
+            background: rgba(18, 18, 26, 0.95);
+            border-right: 1px solid var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            padding: 1rem 1.2rem;
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 100vh;
+            z-index: 100;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        .main-content {
+            flex: 1;
+            margin-left: 300px;
+            padding: 2rem;
+            max-width: calc(100% - 300px);
+            overflow-x: hidden;
+        }
+
+        .nav-menu {
+            margin-top: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+            flex: 1;
+            overflow-y: auto;
+            min-height: 0;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            padding: 0.55rem 0.8rem;
+            border-radius: var(--radius-sm);
+            color: var(--text-muted);
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 0.9rem;
+            transition: var(--transition);
+            cursor: pointer;
+        }
+
+        .nav-item:hover, .nav-item.active {
+            background: rgba(108, 99, 255, 0.1);
+            color: #fff;
+        }
+
+        .nav-item i {
+            font-size: 1.1rem;
+        }
+
+        .user-block {
+            flex-shrink: 0;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--glass-border);
+            margin-top: 0.5rem;
+        }
+
+        .role-badge {
+            font-size: 0.7rem;
+            padding: 2px 8px;
+            border-radius: 10px;
+            text-transform: uppercase;
+            font-weight: 800;
+            margin-bottom: 0.5rem;
+            display: inline-block;
+        }
+
+        .role-user { background: rgba(0, 212, 255, 0.1); color: var(--accent-secondary); }
+        .role-agent { background: rgba(108, 99, 255, 0.1); color: var(--accent-primary); }
+        .role-admin { background: rgba(0, 230, 118, 0.1); color: var(--color-success); }
+
+        .hidden { display: none !important; }
+        
+        /* Dashboard Stats Grid Extension */
+        .unified-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .chart-card {
+            padding: 1.5rem;
+        }
+
+        .chart-card:hover {
+            transform: none;
+        }
+
+        .chart-title {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: var(--text-muted);
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 280px;
+        }
+
+        .chart-wrapper-sm {
+            height: 240px;
+            max-width: 300px;
+            margin: 0 auto;
+        }
+
+        @media (max-width: 900px) {
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="portal-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <a href="/" class="logo">🎫 <span>AI System</span></a>
+
+            <!-- Theme Toggle + Notification Bell -->
+            <div style="display: flex; align-items: center; gap: 0.75rem; margin-top: 1rem;">
+                <div class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Toggle Theme">
+                    <span id="theme-icon">🌙</span>
+                </div>
+                <div class="notif-bell-wrapper" onclick="toggleNotificationPanel()">
+                    <span class="notif-bell">🔔</span>
+                    <span class="notif-badge" id="notif-badge">0</span>
+                </div>
+            </div>
+
+            <!-- Notification Panel -->
+            <div id="notif-panel" class="notif-panel hidden">
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; border-bottom: 1px solid var(--glass-border);">
+                    <span style="font-weight: 600; font-size: 0.9rem;">Notifications</span>
+                    <button class="btn btn-ghost" style="padding: 2px 8px; font-size: 11px;" onclick="markAllNotificationsRead()">Mark all read</button>
+                </div>
+                <div id="notif-list" style="max-height: 350px; overflow-y: auto; padding: 0.5rem;"></div>
+            </div>
+            
+            <nav class="nav-menu" id="sidebar-nav">
+                <!-- User Links -->
+                <div class="role-section" data-role="user">
+                    <div class="nav-item active" data-tab="user-new"><span class="icon">➕</span> New Ticket</div>
+                    <div class="nav-item" data-tab="user-history"><span class="icon">📜</span> My Tickets</div>
+                </div>
+
+                <!-- Agent Links -->
+                <div class="role-section hidden" data-role="agent">
+                    <div class="nav-item" data-tab="agent-queue"><span class="icon">📥</span> Ticket Queue</div>
+                    <div class="nav-item" data-tab="agent-chat"><span class="icon">💬</span> Active Chats</div>
+                </div>
+
+                <!-- Admin Links -->
+                <div class="role-section hidden" data-role="admin">
+                    <div class="nav-item" data-tab="admin-analytics"><span class="icon">📊</span> Analytics</div>
+                    <div class="nav-item" data-tab="admin-tickets"><span class="icon">🌍</span> Global Tickets</div>
+                    <div class="nav-item" data-tab="admin-team"><span class="icon">👥</span> Team Management</div>
+                </div>
+            </nav>
+
+            <div class="user-block">
+                <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem;">
+                    <div id="user-role-badge" class="role-badge" style="margin-bottom: 0;">USER</div>
+                    <div>
+                        <div id="user-display-name" style="font-weight: 600; font-size: 0.85rem; line-height: 1.2;">...</div>
+                        <div id="user-display-email" style="font-size: 0.7rem; color: var(--text-muted); line-height: 1.2;">...</div>
+                    </div>
+                </div>
+                <button class="btn" onclick="logout()" id="logout-btn" style="
+                    width: 100%;
+                    padding: 0.5rem 0.8rem;
+                    background: rgba(255, 59, 48, 0.1);
+                    border: 1px solid rgba(255, 59, 48, 0.3);
+                    color: #ff3b30;
+                    font-weight: 600;
+                    font-size: 0.85rem;
+                    border-radius: 8px;
+                    cursor: pointer;
+                    transition: all 0.2s ease;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 0.4rem;
+                " onmouseover="this.style.background='rgba(255,59,48,0.2)'" onmouseout="this.style.background='rgba(255,59,48,0.1)'">
+                    🚪 Logout
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- User View: New Ticket -->
+            <section id="tab-user-new" class="tab-page active">
+                <div class="glass-card" id="ticket-submission-container">
+                    <h2>Submit New Ticket</h2>
+                    <form id="unified-ticket-form">
+                        <div class="form-group">
+                            <label>Issue Title</label>
+                            <input type="text" id="ticketTitle" class="form-control" required placeholder="What's going on?">
+                        </div>
+                        <div class="form-group">
+                            <label>Description</label>
+                            <textarea id="ticketDescription" class="form-control" rows="5" required placeholder="Describe the problem..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Analyze & Submit</button>
+                    </form>
+                </div>
+
+                <!-- Submission Status Section -->
+                <div id="unified-status-section" class="glass-card hidden" style="margin-top: 2rem;">
+                    <div id="unified-processing-view" class="processing-state active">
+                        <div class="spinner"></div>
+                        <h4 style="color: var(--accent-secondary); font-weight: 500; margin: 0;">AI agents are analyzing your ticket...</h4>
+                        <div style="width: 100%; max-width: 500px; display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem;">
+                            <div class="skeleton"></div>
+                            <div class="skeleton" style="width: 80%"></div>
+                        </div>
+                    </div>
+
+                    <div id="unified-result-view" class="hidden" style="animation: fadeInUp 0.5s ease-out;">
+                        <h3 style="color: var(--color-success); margin-bottom: 1.5rem;">Ticket Resolved / Escalated!</h3>
+                        <div class="result-meta">
+                            <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+                                <span style="font-size: 0.8rem; color: var(--text-muted);">Status</span>
+                                <span id="res-status" class="badge">...</span>
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+                                <span style="font-size: 0.8rem; color: var(--text-muted);">AI Category</span>
+                                <span id="res-category" class="badge badge-category">...</span>
+                            </div>
+                        </div>
+                        <div style="margin-top: 1.5rem;">
+                            <h4 style="margin-bottom: 0.5rem;">AI Response:</h4>
+                            <div id="res-text" class="ai-response-box"></div>
+                        </div>
+                        <button class="btn btn-ghost" style="margin-top: 1.5rem;" onclick="location.reload()">Submit Another</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Admin View: Analytics -->
+            <section id="tab-admin-analytics" class="tab-page hidden">
+                <h2>System Analytics</h2>
+                <!-- Export Button -->
+                <div style="display: flex; justify-content: flex-end; margin-bottom: 1rem;">
+                    <button class="btn btn-ghost" style="width: auto; padding: 0.5rem 1.2rem; font-size: 0.85rem;" onclick="exportCSV()">📥 Export CSV</button>
+                </div>
+                <div class="unified-stats" id="analytics-stats">
+                    <!-- Stats loaded via JS -->
+                </div>
+                <!-- Charts Grid -->
+                <div class="charts-grid">
+                    <div class="glass-card chart-card">
+                        <h3 class="chart-title">Ticket Status Distribution</h3>
+                        <div class="chart-wrapper chart-wrapper-sm">
+                            <canvas id="statusDonutChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card chart-card">
+                        <h3 class="chart-title">14-Day Ticket Volume</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="volumeLineChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card chart-card">
+                        <h3 class="chart-title">Agent Performance</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="agentBarChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card chart-card">
+                        <h3 class="chart-title">Avg Resolution Time by Category</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="resolutionBarChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <!-- Sentiment Health -->
+                <div class="glass-card chart-card" style="margin-top: 1.5rem;">
+                    <h3 class="chart-title">Customer Sentiment Health (14 Days)</h3>
+                    <div class="chart-wrapper">
+                        <canvas id="sentimentLineChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- User View: My Tickets -->
+            <section id="tab-user-history" class="tab-page hidden">
+                <h2>My Ticket History</h2>
+                <div class="table-container">
+                    <table class="ticket-table" id="user-ticket-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Title</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Admin View: Global Tickets -->
+            <section id="tab-admin-tickets" class="tab-page hidden">
+                <h2>Global Ticket Overview</h2>
+                <div class="table-container">
+                    <table class="ticket-table" id="admin-ticket-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Submitter</th>
+                                <th>Title</th>
+                                <th>Category</th>
+                                <th>Priority</th>
+                                <th>Status</th>
+                                <th>Agent</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Agent View: Ticket Queue -->
+            <section id="tab-agent-queue" class="tab-page hidden">
+                <h2>Support Ticket Queue</h2>
+                <div class="table-container">
+                    <table class="ticket-table" id="agent-ticket-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Title</th>
+                                <th>Category</th>
+                                <th>Priority</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Agent View: Active Chats -->
+            <section id="tab-agent-chat" class="tab-page hidden">
+                <div style="display: grid; grid-template-columns: 300px 1fr; gap: 1.5rem; height: 600px;">
+                    <div class="glass-card" style="padding: 1rem; overflow-y: auto;">
+                        <h3>Active Chats</h3>
+                        <div id="active-chat-list" style="display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem;">
+                            <!-- Chats load here -->
+                        </div>
+                    </div>
+                    <div class="glass-card" style="padding: 0; display: flex; flex-direction: column;">
+                        <div id="chat-header" style="padding: 1rem; border-bottom: 1px solid var(--glass-border); display: flex; justify-content: space-between;">
+                            <span id="chat-with-user">Select a chat</span>
+                            <span id="chat-status-dot"></span>
+                        </div>
+                        <div id="chat-messages" style="flex: 1; overflow-y: auto; padding: 1rem;"></div>
+                        <div id="chat-input-area" class="hidden" style="padding: 1rem; border-top: 1px solid var(--glass-border); display: flex; gap: 0.5rem;">
+                            <input id="chat-input" class="form-control" placeholder="Type a message...">
+                            <button id="chat-send-btn" class="btn btn-primary" style="width: auto;">Send</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Admin View: Team Management -->
+            <section id="tab-admin-team" class="tab-page hidden">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                    <h2>Team Management</h2>
+                    <button class="btn btn-primary" style="width: auto; padding: 0.5rem 1rem;" onclick="toggleAddAgentForm()">+ Add Agent</button>
+                </div>
+                
+                <div id="add-agent-form" class="glass-card hidden" style="margin-bottom: 2rem;">
+                    <h3>Create New Agent</h3>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
+                        <input id="new-agent-name" class="form-control" placeholder="Full Name">
+                        <input id="new-agent-email" class="form-control" placeholder="Email">
+                        <input id="new-agent-password" class="form-control" type="password" placeholder="Password">
+                        <input id="new-agent-employee-id" class="form-control" placeholder="Employee ID">
+                        <select id="new-agent-department" class="form-control">
+                            <option value="IT Support">IT Support</option>
+                            <option value="HR">HR</option>
+                            <option value="Finance">Finance</option>
+                            <option value="Software">Software</option>
+                        </select>
+                    </div>
+                    <div style="margin-top: 1rem; display: flex; gap: 1rem;">
+                        <button onclick="submitNewAgent()" class="btn btn-primary" style="width: auto;">Create</button>
+                        <button onclick="toggleAddAgentForm()" class="btn btn-ghost" style="width: auto;">Cancel</button>
+                    </div>
+                </div>
+
+                <div id="team-grid" class="unified-stats">
+                    <!-- Agents loaded here -->
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Ticket Detail Modal -->
+    <div id="ticket-detail-modal" class="modal-overlay hidden" onclick="if(event.target===this) closeTicketModal()">
+        <div class="modal-content glass-card" style="max-width: 700px; width: 90%; max-height: 85vh; overflow-y: auto; animation: fadeInUp 0.3s ease-out;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <h2 id="modal-ticket-title" style="margin: 0;">Ticket Detail</h2>
+                <button class="btn btn-ghost" onclick="closeTicketModal()" style="width: auto; padding: 4px 10px;">✕</button>
+            </div>
+            <div id="modal-ticket-meta" style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.5rem;"></div>
+            <div id="modal-ai-summary" class="glass-card" style="margin-bottom: 1.5rem; padding: 1rem; border-left: 4px solid var(--accent-primary);"></div>
+            <h3 style="margin-bottom: 1rem;">📍 Ticket Timeline</h3>
+            <div id="modal-timeline" class="timeline-container"></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="auth.js"></script>
+    <script src="portal.js?v=3"></script>
+    <script src="whisper-bot.js?v=3"></script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+[
+  {
+    "id": "KB001",
+    "category": "IT Support",
+    "question": "I forgot my password and can't log into my laptop.",
+    "answer": "1. Go to the company password reset portal (passwordreset.company.com).\n2. Enter your employee email address.\n3. Verify your identity using the Microsoft Authenticator app on your phone.\n4. Create a new password that meets the security requirements (12 chars, 1 number, 1 special character).\n5. Connect your laptop to the company VPN or office Wi-Fi to sync the new password before attempting to log in.",
+    "keywords": ["password", "reset", "login", "laptop", "locked out", "authenticator"]
+  },
+  {
+    "id": "KB002",
+    "category": "IT Support",
+    "question": "My monitor keeps flickering then goes completely black.",
+    "answer": "1. Check the physical connections of the DisplayPort or HDMI cable at both the monitor and the dock/laptop.\n2. Try swapping out the cable with a known working one if available.\n3. Update your graphics drivers via the 'Company Software Center' app.\n4. Change the refresh rate in Windows Display Settings to 60Hz.\n5. If the issue persists, the monitor hardware may be failing. Please reply to this ticket to request a hardware exchange.",
+    "keywords": ["monitor", "screen", "flickering", "black", "display", "cable"]
+  },
+  {
+    "id": "KB003",
+    "category": "IT Support",
+    "question": "The office printer on the 3rd floor says it has a paper jam but I don't see any paper.",
+    "answer": "1. Open the main front cover of the printer and remove the toner cartridge temporarily.\n2. Look deep inside the fuser tray for small torn pieces of paper.\n3. Open the rear duplex sliding door and check for debris.\n4. Reinsert the toner and close all doors firmly.\n5. Press the 'Reset/Clear' hard button on the printer panel. If the error remains, contact the facilities helpdesk.",
+    "keywords": ["printer", "paper jam", "printing", "stuck", "error", "3rd floor"]
+  },
+  {
+    "id": "KB004",
+    "category": "IT Support",
+    "question": "I'm working remotely and my VPN keeps disconnecting every 5 minutes.",
+    "answer": "1. Completely close the Cisco AnyConnect client from the system tray.\n2. Restart your home router/modem.\n3. Re-open the VPN client and select the 'Backup/Secondary Gateway' from the dropdown menu instead of the primary one.\n4. Go into VPN settings and disable 'IPv6 routing' if it is enabled.\n5. If drops continue, file a secondary ticket noting your home ISP provider so the network team can investigate route blocking.",
+    "keywords": ["vpn", "disconnecting", "dropping", "remote", "network", "cisco"]
+  },
+  {
+    "id": "KB005",
+    "category": "HR",
+    "question": "How do I request paid time off (PTO) for my upcoming vacation?",
+    "answer": "1. Log into the Workday HR portal using your SSO credentials.\n2. Click on the 'Time Off and Leave' application on your dashboard.\n3. Select 'Request Time Off' and choose the specific dates on the calendar.\n4. Select 'PTO - Vacation' from the absence type dropdown.\n5. Add an optional comment for your manager and click 'Submit' to route it for approval.",
+    "keywords": ["pto", "vacation", "time off", "leave", "holiday", "workday"]
+  },
+  {
+    "id": "KB006",
+    "category": "HR",
+    "question": "Where can I find my W-2 tax form from last year?",
+    "answer": "1. Log into the ADP Employee portal.\n2. Navigate to the 'Pay' tab on the top menu.\n3. Select 'Tax Statements' on the left-hand navigation bar.\n4. Choose the previous calendar year from the dropdown menu.\n5. Click the PDF icon to download a secure, password-protected copy of your W-2. The password is the last 4 digits of your SSN.",
+    "keywords": ["w2", "tax", "form", "adp", "pay", "statements"]
+  },
+  {
+    "id": "KB007",
+    "category": "HR",
+    "question": "I recently had a baby, how do I add them to my health insurance?",
+    "answer": "1. Log into Workday and go to the 'Benefits' section.\n2. Click on 'Report a Life Event' and select 'Birth/Adoption of a child'.\n3. Enter the date of birth. Note: you must do this within 30 days of the birth.\n4. Upload the required documentation (Birth Certificate or hospital letter).\n5. Follow the prompts to update your medical, dental, and vision plan elections to include the new dependent.",
+    "keywords": ["baby", "dependent", "insurance", "health", "benefits", "life event"]
+  },
+  {
+    "id": "KB008",
+    "category": "HR",
+    "question": "What is the company policy on remote work or working from home?",
+    "answer": "1. Access the Employee Handbook via the company intranet site (Confluence).\n2. Search for section 4.2 'Flexible Work Arrangements'.\n3. The standard policy allows for 2 days remote, 3 days in-office for hybrid eligible roles.\n4. Remote days must be agreed upon with your direct manager.\n5. For permanent remote work requests, you must submit a formal 'Role Reclassification' form to HR.",
+    "keywords": ["remote", "wfh", "policy", "hybrid", "handbook", "home"]
+  },
+  {
+    "id": "KB009",
+    "category": "Finance",
+    "question": "How do I submit an expense report for my recent business travel?",
+    "answer": "1. Log into the Concur Expense system.\n2. Click 'Create New Report' and give it a descriptive name (e.g., 'Q3 Sales Trip - Chicago').\n3. Click 'Add Expense' and manually enter costs, or select from your linked corporate credit card charges.\n4. Ensure every expense over $25 has a legible receipt attached (JPEG or PDF).\n5. Click 'Submit Report' to send it to your manager for tier-1 approval.",
+    "keywords": ["expense", "report", "travel", "reimbursement", "concur", "receipt"]
+  },
+  {
+    "id": "KB010",
+    "category": "Finance",
+    "question": "When is the cut-off date to submit expenses for the current month?",
+    "answer": "1. The standard expense cut-off is the 5th business day of the following month.\n2. For fiscal quarter-ends, the cut-off is accelerated to the 3rd business day.\n3. Check the 'Finance Calendar' published on the intranet for exact dates.\n4. Any reports submitted after the deadline will be processed in the next month's accounting cycle.\n5. If you have an urgent, overdue corporate card balance, email the AP team directly.",
+    "keywords": ["cutoff", "deadline", "expense", "month end", "finance", "dates"]
+  },
+  {
+    "id": "KB011",
+    "category": "Finance",
+    "question": "My corporate credit card is declining when I try to pay for a hotel.",
+    "answer": "1. Check if you have exceeded your monthly credit limit ($5,000 standard) in the American Express portal.\n2. Ensure the merchant is not classified in a restricted MCC category (e.g., casinos, jewelry).\n3. If it's a fraud alert, check your phone for an SMS from Amex asking you to verify the charge.\n4. If you simply need a temporary limit increase for travel, submit the 'Card Limit Increase' form on Jira.\n5. For immediate assistance at a checkout counter, call the number on the back of the card.",
+    "keywords": ["corporate card", "declined", "hotel", "credit limit", "amex", "card"]
+  },
+  {
+    "id": "KB012",
+    "category": "Finance",
+    "question": "How do I request a new vendor to be added to our payment system?",
+    "answer": "1. Obtain a completed W-9 form and banking details (ACH info) from the vendor.\n2. Navigate to the Coupa Procurement portal.\n3. Click on 'Suppliers' > 'Request New Supplier'.\n4. Fill out the vendor name, address, and attach the W-9 and a voided check/bank letter.\n5. Submit the form to the Vendor Master team. Processing typically takes 3-5 business days.",
+    "keywords": ["vendor", "new supplier", "payment", "ap", "w9", "coupa"]
+  },
+  {
+    "id": "KB013",
+    "category": "Software Bug",
+    "question": "The CRM dashboard is crashing every time I try to export a report to Excel.",
+    "answer": "1. Clear your browser cache and cookies, then explicitly restart Chrome/Edge.\n2. Try exporting a smaller date range (e.g., 1 week instead of 1 year) to see if it's a timeouts issue.\n3. Disable any browser ad-blockers or pop-up blockers that might be intercepting the download file.\n4. If the issue continues, please take a screenshot of the browser console (F12 > Console) showing the red error text.\n5. Reply to this ticket with the screenshot and the exact report name so Engineering can patch the export script.",
+    "keywords": ["crm", "dashboard", "crash", "export", "excel", "report"]
+  },
+  {
+    "id": "KB014",
+    "category": "Software Bug",
+    "question": "In the mobile app, the submit button is overlapping with the footer on the checkout screen.",
+    "answer": "1. Force close the mobile app and check the App Store/Play Store to ensure you are on the latest release (v4.2.1).\n2. Go to your phone's accessibility settings and ensure text size is set to 'Default'. Exceptionally large text can break the layout.\n3. If on iOS, check if you have 'Display Zoom' enabled in settings as this alters resolution handling.\n4. Engineering is aware of an ongoing CSS flexbox bug on iPhone Mini models. \n5. A hotfix is scheduled for deployment next Tuesday. Until then, rotating to landscape mode may temporarily reveal the button.",
+    "keywords": ["mobile app", "overlap", "button", "ui", "bug", "checkout"]
+  },
+  {
+    "id": "KB015",
+    "category": "Software Bug",
+    "question": "I keep getting a 500 Internal Server error when uploading profile pictures.",
+    "answer": "1. Check the file size of your image. The maximum allowed size is 5MB.\n2. Check the file format. The system only strictly accepts JPG and PNG files (no WEBP or HEIC).\n3. Try renaming the file to remove any special characters or spaces before uploading.\n4. If requirements are met and it still fails, the S3 bucket service might be temporarily degraded.\n5. Please attach the exact image to this ticket so QA can attempt to reproduce the server crash.",
+    "keywords": ["500 error", "upload", "profile picture", "internal server error", "image", "crashing"]
+  },
+  {
+    "id": "KB016",
+    "category": "Software Bug",
+    "question": "The quarterly financial consolidation model is producing incorrect variance calculations.",
+    "answer": "1. Our AI system has detected a critical modeling issue involving financial calculations. \n2. Do NOT use the current output for external reporting.\n3. This ticket is being escalated directly to the Tier 3 Data Engineering team.\n4. Please reply to this ticket with the specific Account IDs and the discrepancy amounts you observed.\n5. An engineer will contact you via Slack within 1 hour.",
+    "keywords": ["financial model", "consolidation", "incorrect", "variance", "calculation", "bug"]
+  },
+  {
+    "id": "KB017",
+    "category": "Access Request",
+    "question": "I need access to the AWS production console.",
+    "answer": "1. Access to the AWS Production environment is strictly regulated by SOC2 compliance.\n2. Go to the Okta Identity portal and request the 'AWS-Prod-Read-Only' role for standard debugging.\n3. If you require write access, you must fill out the 'Elevated Privilege Request' form in Jira.\n4. Your direct manager AND the VP of Engineering must approve the Jira ticket.\n5. Once approved, the automated IAM pipeline will provision access within 30 minutes via Okta.",
+    "keywords": ["aws", "production", "access", "console", "iam", "okta"]
+  },
+  {
+    "id": "KB018",
+    "category": "Access Request",
+    "question": "How do I get a license for Adobe Creative Cloud / Photoshop?",
+    "answer": "1. Adobe CC licenses cost the company per-seat and are not distributed by default.\n2. Open the 'Software Request Form' on the IT Service Desk portal.\n3. Select 'Adobe Creative Cloud' and provide a business justification (e.g., 'Creating marketing assets for Q4').\n4. Your department head must approve the cost to be charged to your department's cost center.\n5. Once approved, IT will push the Adobe installer to your machine and activate the license via your company email.",
+    "keywords": ["adobe", "photoshop", "creative cloud", "license", "software", "request"]
+  },
+  {
+    "id": "KB019",
+    "category": "Access Request",
+    "question": "I'm a new hire and I can't access the GitHub repositories.",
+    "answer": "1. Ensure you have accepted the invite sent to your company email from 'GitHub Enterprise'.\n2. You must link your company SSO to your GitHub account by clicking 'Configure SSO' in your GitHub settings.\n3. Verify that you have enabled 2FA (Two-Factor Authentication) on your GitHub account, as the org requires it.\n4. Once 2FA and SSO are configured, go to the #engineering Slack channel and type '/github-access'.\n5. If you still see 404s, ask your team lead to add you to the specific team group in the GitHub UI.",
+    "keywords": ["github", "repository", "repo", "access", "new hire", "sso"]
+  },
+  {
+    "id": "KB020",
+    "category": "Access Request",
+    "question": "Can you give my contractor access to Jira and Confluence?",
+    "answer": "1. Contractors cannot use self-service portals to request access.\n2. As their sponsor, you must submit a 'Contractor Onboarding' ticket on their behalf.\n3. Specify the exact Jira projects and Confluence spaces they need (do not request global access).\n4. Specify the end date of their contract so the access can be set to auto-expire.\n5. IT will create a guest identity and send the credentials directly to your sponsor email.",
+    "keywords": ["contractor", "jira", "confluence", "guest", "sponsor", "access"]
+  }
+]

@@ -1,0 +1,32 @@
+# Environment variables
+.env
+token.json
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Databases
+*.db
+tickets.db
+database.db
+
+# Vector Store
+chroma_db/
+
+# Logs
+server_log.txt
+
+# Editor/OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Testing
+test_fixes.py
+fix_pending.py
+tmp_check_db.py
+register_test_users.py
+tmp/
