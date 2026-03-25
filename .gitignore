@@ -9,6 +9,7 @@ __pycache__/
 
 # Databases
 *.db
+*.db.*
 tickets.db
 database.db
 
