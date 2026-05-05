@@ -4,7 +4,7 @@ import io
 import csv
 import json
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, BackgroundTasks, Depends, HTTPException, status, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, BackgroundTasks, Depends, HTTPException, status, WebSocket, WebSocketDisconnect, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel
 
 from backend.database import init_db, get_db, seed_admin
-from backend.models import Ticket, StatusEnum, User, ChatMessage, Task, WorkUpdate, Notification
+from backend.models import Ticket, StatusEnum, User, ChatMessage, Task, WorkUpdate, Notification, KBArticle, SystemSettings
 from backend.schemas import TicketCreate, TicketResponse, StatsResponse, UserCreate, UserLogin, UserResponse, TaskCreate, TaskUpdate, TaskResponse, WorkUpdateCreate, WorkUpdateResponse
 from backend.workflow import process_ticket, get_ticket_stats
 from backend.kb_setup import setup_knowledge_base, add_to_knowledge_base
@@ -53,18 +53,15 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
     if db_user:
         raise HTTPException(status_code=400, detail="Email already registered")
     
-    if user.role in ["agent", "admin"] and not user.employee_id:
-        raise HTTPException(status_code=400, detail="Employee ID is required for staff roles")
-        
+    # Public registration is now exclusively for customers
     hashed_password = get_password_hash(user.password)
-    employee_id = user.employee_id.strip() if user.employee_id else None
 
     db_user = User(
         name=user.name,
         email=user.email,
         hashed_password=hashed_password,
-        role=user.role,
-        employee_id=employee_id
+        role="user", # Enforce user role for public signups
+        employee_id=None # No employee ID for customers
     )
     db.add(db_user)
     db.commit()
@@ -79,7 +76,6 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
         "role": db_user.role,
         "name": db_user.name,
         "user_id": str(db_user.id),
-        "employee_id": db_user.employee_id,
         "token_type": "bearer"
     }
 
@@ -156,8 +152,37 @@ async def create_ticket(
     return new_ticket
 
 @app.get("/api/tickets", response_model=List[TicketResponse])
-def get_all_tickets(db: Session = Depends(get_db)):
-    tickets = db.query(Ticket).order_by(Ticket.created_at.desc()).all()
+def get_all_tickets(
+    db: Session = Depends(get_db),
+    search: Optional[str] = None,
+    status: Optional[str] = None,
+    priority: Optional[str] = None,
+    department: Optional[str] = None,
+    category: Optional[str] = None,
+    agent_id: Optional[str] = None,
+):
+    query = db.query(Ticket)
+    if search:
+        query = query.filter(
+            (Ticket.title.ilike(f"%{search}%")) |
+            (Ticket.submitter_name.ilike(f"%{search}%")) |
+            (Ticket.submitter_email.ilike(f"%{search}%")) |
+            (Ticket.description.ilike(f"%{search}%"))
+        )
+    if status:
+        query = query.filter(Ticket.status == status)
+    if priority:
+        query = query.filter(Ticket.priority == priority)
+    if department:
+        query = query.filter(Ticket.department == department)
+    if category:
+        query = query.filter(Ticket.category == category)
+    if agent_id:
+        if agent_id == "unassigned":
+            query = query.filter(Ticket.assigned_to_id == None)
+        else:
+            query = query.filter(Ticket.assigned_to_id == agent_id)
+    tickets = query.order_by(Ticket.created_at.desc()).all()
     return tickets
 
 @app.get("/api/tickets/mine", response_model=List[TicketResponse])
@@ -179,6 +204,77 @@ def get_my_assigned_tickets(current_user: User = Depends(require_role("agent", "
         .all()
     )
     return tickets
+
+@app.get("/api/agent/dashboard-stats")
+def get_agent_dashboard_stats(current_user: User = Depends(require_role("agent")), db: Session = Depends(get_db)):
+    from sqlalchemy import func
+    from datetime import datetime
+    today = datetime.utcnow().date()
+    
+    assigned = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id).count()
+    open_tickets = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id, Ticket.status.in_([StatusEnum.PENDING, StatusEnum.PROCESSING])).count()
+    in_progress = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id, Ticket.status == StatusEnum.PROCESSING).count()
+    pending_user = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id, Ticket.status == "waiting_for_user").count()
+    resolved = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id, Ticket.status == StatusEnum.RESOLVED).count()
+    high_priority = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id, Ticket.priority.in_(["high", "critical"]), Ticket.status != StatusEnum.RESOLVED).count()
+    escalated = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id, Ticket.status == StatusEnum.ESCALATED).count()
+    todays_closed = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id, Ticket.status == StatusEnum.RESOLVED, func.date(Ticket.resolved_at) == today).count()
+    
+    return {
+        "assigned": assigned,
+        "open": open_tickets,
+        "in_progress": in_progress,
+        "pending_user": pending_user,
+        "resolved": resolved,
+        "high_priority": high_priority,
+        "escalated": escalated,
+        "todays_closed": todays_closed
+    }
+
+@app.get("/api/agent/tickets", response_model=List[TicketResponse])
+def get_agent_tickets(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("agent")),
+    search: Optional[str] = None,
+    status: Optional[str] = None,
+    priority: Optional[str] = None,
+    department: Optional[str] = None,
+    category: Optional[str] = None,
+):
+    query = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id)
+    if search:
+        query = query.filter(
+            (Ticket.title.ilike(f"%{search}%")) |
+            (Ticket.submitter_name.ilike(f"%{search}%")) |
+            (Ticket.submitter_email.ilike(f"%{search}%"))
+        )
+    if status:
+        query = query.filter(Ticket.status == status)
+    if priority:
+        query = query.filter(Ticket.priority == priority)
+    if department:
+        query = query.filter(Ticket.department == department)
+    if category:
+        query = query.filter(Ticket.category == category)
+    tickets = query.order_by(Ticket.created_at.desc()).all()
+    return tickets
+
+@app.get("/api/agent/performance")
+def get_agent_performance_metrics(current_user: User = Depends(require_role("agent")), db: Session = Depends(get_db)):
+    from sqlalchemy import func, Float
+    resolved_count = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id, Ticket.status == StatusEnum.RESOLVED).count()
+    pending_count = db.query(Ticket).filter(Ticket.assigned_to_id == current_user.id, Ticket.status.in_([StatusEnum.PENDING, StatusEnum.PROCESSING])).count()
+    avg_minutes = db.query(func.avg(func.cast(Ticket.resolution_minutes, Float))).filter(
+        Ticket.assigned_to_id == current_user.id,
+        Ticket.resolution_minutes != None
+    ).scalar() or 0
+    cssat = 4.8 # Mock CSSAT
+    return {
+        "total_resolved": resolved_count,
+        "pending": pending_count,
+        "avg_resolution_time": round(avg_minutes, 1),
+        "cssat": cssat
+    }
 
 @app.get("/api/analytics/overview")
 def get_analytics_overview(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
@@ -203,7 +299,40 @@ def get_ticket(ticket_id: str, db: Session = Depends(get_db)):
 
 class StatusUpdate(BaseModel):
     status: str
+    comment: Optional[str] = None
 
+@app.post("/api/tickets/{ticket_id}/work-updates", response_model=WorkUpdateResponse)
+def create_work_update(
+    ticket_id: str,
+    payload: WorkUpdateCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("agent", "admin"))
+):
+    ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+        
+    update = WorkUpdate(
+        ticket_id=ticket_id,
+        agent_id=current_user.id,
+        agent_name=current_user.name,
+        update_type=payload.update_type,
+        content=payload.content,
+        is_visible_to_user=payload.is_visible_to_user
+    )
+    db.add(update)
+    db.commit()
+    db.refresh(update)
+    return update
+
+@app.get("/api/tickets/{ticket_id}/work-updates", response_model=List[WorkUpdateResponse])
+def get_work_updates(
+    ticket_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("agent", "admin"))
+):
+    updates = db.query(WorkUpdate).filter(WorkUpdate.ticket_id == ticket_id).order_by(WorkUpdate.created_at.asc()).all()
+    return updates
 
 @app.patch("/api/tickets/{ticket_id}/status", response_model=TicketResponse)
 async def update_ticket_status(
@@ -216,13 +345,24 @@ async def update_ticket_status(
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
 
-    allowed = {"pending", "processing", "escalated", "resolved"}
+    allowed = {"pending", "processing", "escalated", "resolved", "waiting_for_user"}
     if payload.status not in allowed:
         raise HTTPException(status_code=400, detail="Invalid status value")
 
     old_status = ticket.status
     ticket.status = payload.status
     ticket.updated_at = datetime.utcnow()
+
+    if payload.comment:
+        update = WorkUpdate(
+            ticket_id=ticket_id,
+            agent_id=current_user.id,
+            agent_name=current_user.name,
+            update_type="status_change",
+            content=f"Status changed from {old_status} to {payload.status}. Comment: {payload.comment}",
+            is_visible_to_user=False
+        )
+        db.add(update)
     
     if payload.status == "resolved" and old_status != "resolved":
         ticket.resolved_at = datetime.utcnow()
@@ -312,7 +452,11 @@ async def assign_ticket(ticket_id: str, request: AssignTicketRequest, db=Depends
         ticket.assigned_to_id = current_user.id
         ticket.assigned_agent_name = current_user.name
     elif current_user.role == "admin":
-        agent = db.query(User).filter(User.id == request.agent_id).first()
+        agent_id = request.agent_id
+        # If admin clicks "Assign to Me", use their own ID
+        if not agent_id:
+            agent_id = current_user.id
+        agent = db.query(User).filter(User.id == agent_id).first()
         if not agent:
             raise HTTPException(status_code=404, detail="Agent not found")
         ticket.assigned_to_id = agent.id
@@ -321,33 +465,41 @@ async def assign_ticket(ticket_id: str, request: AssignTicketRequest, db=Depends
         raise HTTPException(status_code=403, detail="Not authorized")
     db.commit()
     db.refresh(ticket)
-    await manager.broadcast_to_ticket(ticket_id, {
-        "type": "ticket_assigned",
-        "agent_name": ticket.assigned_agent_name,
-        "message": f"Ticket assigned to {ticket.assigned_agent_name}"
-    })
+    
+    try:
+        await manager.broadcast_to_ticket(ticket_id, {
+            "type": "ticket_assigned",
+            "agent_name": ticket.assigned_agent_name,
+            "message": f"Ticket assigned to {ticket.assigned_agent_name}"
+        })
+    except Exception as e:
+        print(f"Broadcast error (non-fatal): {e}")
 
     # Send email to assigned agent
-    assigned_agent = db.query(User).filter(User.id == ticket.assigned_to_id).first()
-    if assigned_agent:
-        send_agent_assigned_email(
-            agent_email=assigned_agent.email,
-            agent_name=assigned_agent.name,
-            ticket_title=ticket.title,
-            ticket_id=str(ticket.id),
-            submitter_name=ticket.submitter_name
-        )
-        # Create notification for agent
-        notif = Notification(
-            user_id=assigned_agent.id,
-            message=f"New ticket assigned: '{ticket.title}'",
-            type="assignment",
-            ticket_id=ticket_id
-        )
-        db.add(notif)
-        db.commit()
+    try:
+        assigned_agent = db.query(User).filter(User.id == ticket.assigned_to_id).first()
+        if assigned_agent:
+            send_agent_assigned_email(
+                agent_email=assigned_agent.email,
+                agent_name=assigned_agent.name,
+                ticket_title=ticket.title,
+                ticket_id=str(ticket.id),
+                submitter_name=ticket.submitter_name
+            )
+            # Create notification for agent
+            notif = Notification(
+                user_id=assigned_agent.id,
+                message=f"New ticket assigned: '{ticket.title}'",
+                type="assignment",
+                ticket_id=ticket_id
+            )
+            db.add(notif)
+            db.commit()
+    except Exception as e:
+        print(f"Post-assign notification error (non-fatal): {e}")
 
     return ticket
+
 
 @app.post("/api/tickets/{ticket_id}/take")
 async def take_ticket(ticket_id: str, db=Depends(get_db), current_user=Depends(require_role("agent"))):
@@ -377,6 +529,27 @@ def get_stats():
     return stats
 
 
+@app.get("/api/agents")
+def get_agents_list(db: Session = Depends(get_db), current_user=Depends(require_role("admin", "agent"))):
+    """Returns all agents with their current open ticket count for assignment dropdowns."""
+    from sqlalchemy import func
+    agents = db.query(User).filter(User.role == "agent").all()
+    result = []
+    for agent in agents:
+        open_count = db.query(func.count(Ticket.id)).filter(
+            Ticket.assigned_to_id == agent.id,
+            Ticket.status.in_([StatusEnum.PENDING, StatusEnum.PROCESSING, StatusEnum.ESCALATED])
+        ).scalar() or 0
+        result.append({
+            "id": agent.id,
+            "name": agent.name,
+            "email": agent.email,
+            "department": agent.department or "General",
+            "open_tickets": open_count
+        })
+    return sorted(result, key=lambda x: x["open_tickets"])
+
+
 @app.websocket("/ws/chat/{ticket_id}")
 async def websocket_chat(ticket_id: str, websocket: WebSocket, token: str):
     db_gen = get_db()
@@ -403,34 +576,33 @@ async def websocket_chat(ticket_id: str, websocket: WebSocket, token: str):
 
         await manager.connect(websocket, ticket_id)
 
-        # Send recent history
+        # Send recent history (only real user/agent messages, not old AI bot messages)
         recent_msgs = (
             db.query(ChatMessage)
-            .filter(ChatMessage.ticket_id == ticket_id)
+            .filter(ChatMessage.ticket_id == ticket_id, ChatMessage.is_bot == False)
             .order_by(ChatMessage.created_at.asc())
             .limit(20)
             .all()
         )
 
         for msg in recent_msgs:
+            # Look up actual sender name from User table
+            sender_name = "System"
+            sender_role = "system"
+            if msg.user_id:
+                sender = db.query(User).filter(User.id == msg.user_id).first()
+                if sender:
+                    sender_name = sender.name
+                    sender_role = sender.role
             msg_payload = {
                 "id": msg.id,
-                "sender_name": user.name if not msg.is_bot else "AI Agent",
-                "sender_role": "ai" if msg.is_bot else user.role,
+                "sender_name": sender_name,
+                "sender_role": sender_role,
                 "content": msg.message,
-                "is_ai": bool(msg.is_bot),
+                "is_ai": False,
                 "timestamp": msg.created_at.isoformat() if msg.created_at else None,
             }
             await manager.send_personal(websocket, msg_payload)
-
-        existing_count = db.query(ChatMessage).filter(ChatMessage.ticket_id == ticket_id).count()
-        if existing_count == 0:
-            ticket_ctx = {"title": ticket.title, "category": ticket.category, "priority": ticket.priority, "status": ticket.status, "description": ticket.description, "ai_response": ticket.ai_response}
-            greeting = generate_greeting_message(ticket_ctx, user.name)
-            greet_msg = ChatMessage(id=str(uuid.uuid4()), ticket_id=ticket_id, sender_name="AI Agent", sender_role="ai", content=greeting, is_ai=True, timestamp=datetime.utcnow())
-            db.add(greet_msg)
-            db.commit()
-            await manager.broadcast_to_ticket(ticket_id, {"sender_name": "AI Agent", "sender_role": "ai", "content": greeting, "is_ai": True, "timestamp": datetime.utcnow().isoformat()})
 
         try:
             while True:
@@ -444,120 +616,72 @@ async def websocket_chat(ticket_id: str, websocket: WebSocket, token: str):
                 if not content:
                     continue
 
-                # Save user message
-                user_msg = ChatMessage(
+                # Save the message
+                chat_msg = ChatMessage(
                     ticket_id=ticket_id,
                     user_id=user.id,
                     message=content,
                     is_bot=False,
                     created_at=datetime.utcnow(),
                 )
-                db.add(user_msg)
+                db.add(chat_msg)
                 db.commit()
-                db.refresh(user_msg)
+                db.refresh(chat_msg)
 
-                user_payload = {
-                    "id": user_msg.id,
+                # Broadcast to everyone in this ticket's chat room (user + agent)
+                msg_payload = {
+                    "id": chat_msg.id,
                     "sender_name": user.name,
                     "sender_role": user.role,
                     "content": content,
                     "is_ai": False,
-                    "timestamp": user_msg.created_at.isoformat() if user_msg.created_at else None,
+                    "timestamp": chat_msg.created_at.isoformat() if chat_msg.created_at else None,
                 }
-                await manager.broadcast_to_ticket(ticket_id, user_payload)
+                await manager.broadcast_to_ticket(ticket_id, msg_payload)
 
-                # Generate AI Whisper for agents (if it's a user message)
+                # If a user sends a message, generate a private AI Whisper hint for the assigned agent
                 if user.role == "user":
-                    ticket_ctx = {"title": ticket.title, "category": ticket.category, "priority": ticket.priority}
-                    whisper = generate_agent_whisper(ticket_ctx, content)
-                    await manager.broadcast_to_ticket(ticket_id, {
-                        "type": "whisper",
-                        "whisper": whisper,
-                        "timestamp": datetime.utcnow().isoformat()
-                    })
+                    try:
+                        ticket_ctx = {"title": ticket.title, "category": ticket.category, "priority": ticket.priority}
+                        whisper = generate_agent_whisper(ticket_ctx, content)
+                        await manager.broadcast_to_ticket(ticket_id, {
+                            "type": "whisper",
+                            "whisper": whisper,
+                            "timestamp": datetime.utcnow().isoformat()
+                        })
+                    except Exception as e:
+                        print(f"Whisper generation error (non-fatal): {e}")
 
-                intent_result = analyze_user_reply_intent(content)
-                intent = intent_result.get("intent", "unclear")
+                    # Sentiment tracking
+                    try:
+                        sentiment = analyze_sentiment(content)
+                        ticket.sentiment_score = sentiment.get("score")
+                        ticket.sentiment_label = sentiment.get("label")
+                        db.commit()
 
-                if intent == "resolved":
+                    except Exception:
+                        pass
+
+                # If the agent marks resolved via chat
+                if user.role in ("agent", "admin") and content.lower().strip() in ("resolved", "issue resolved", "problem resolved", "ticket resolved", "marked resolved"):
                     ticket.status = "resolved"
                     ticket.resolved_at = datetime.utcnow()
+                    if ticket.created_at:
+                        ticket.resolution_minutes = round((ticket.resolved_at - ticket.created_at).total_seconds() / 60.0, 1)
                     db.commit()
-                    resolved_text = "That's great to hear! I'm glad your issue has been resolved. I'll close this ticket now. Feel free to open a new one if you need help in the future!"
-                    res_msg = ChatMessage(id=str(uuid.uuid4()), ticket_id=ticket_id, sender_name="AI Agent", sender_role="ai", content=resolved_text, is_ai=True, timestamp=datetime.utcnow())
+                    
+                    resolved_notice = f"✅ This ticket has been marked as resolved by {user.name}."
+                    res_msg = ChatMessage(id=str(uuid.uuid4()), ticket_id=ticket_id, user_id=None, message=resolved_notice, is_bot=True, created_at=datetime.utcnow())
                     db.add(res_msg)
                     db.commit()
-                    await manager.broadcast_to_ticket(ticket_id, {"sender_name": "AI Agent", "sender_role": "ai", "content": resolved_text, "is_ai": True, "timestamp": datetime.utcnow().isoformat(), "ticket_resolved": True})
-                    continue
-
-                is_update_req = detect_update_request(content)
-                if is_update_req and ticket.assigned_to_id:
-                    assigned_agent = db.query(User).filter(User.id == ticket.assigned_to_id).first()
-                    if assigned_agent:
-                        waiting_text = generate_waiting_message(assigned_agent.name)
-                        wait_msg = ChatMessage(id=str(uuid.uuid4()), ticket_id=ticket_id, sender_name="AI Agent", sender_role="ai", content=waiting_text, is_ai=True, timestamp=datetime.utcnow())
-                        db.add(wait_msg)
-                        db.commit()
-                        await manager.broadcast_to_ticket(ticket_id, {"sender_name": "AI Agent", "sender_role": "ai", "content": waiting_text, "is_ai": True, "timestamp": datetime.utcnow().isoformat(), "type": "waiting_for_agent"})
-                        ping_text = generate_agent_ping_message({"title": ticket.title, "category": ticket.category, "priority": ticket.priority}, user.name)
-                        await manager.broadcast_to_ticket(ticket_id, {"sender_name": "AI System", "sender_role": "system", "content": ping_text, "is_ai": True, "timestamp": datetime.utcnow().isoformat(), "type": "agent_ping", "target_agent_id": ticket.assigned_to_id})
-                elif is_update_req and not ticket.assigned_to_id:
-                    no_agent_text = "Your ticket hasn't been assigned to an agent yet. Our team will review it shortly. Let me know if I can help further!"
-                    no_agent_msg = ChatMessage(id=str(uuid.uuid4()), ticket_id=ticket_id, sender_name="AI Agent", sender_role="ai", content=no_agent_text, is_ai=True, timestamp=datetime.utcnow())
-                    db.add(no_agent_msg)
-                    db.commit()
-                    await manager.broadcast_to_ticket(ticket_id, {"sender_name": "AI Agent", "sender_role": "ai", "content": no_agent_text, "is_ai": True, "timestamp": datetime.utcnow().isoformat()})
-
-                ticket_context = {
-                    "category": ticket.category,
-                    "priority": ticket.priority,
-                    "description": ticket.description,
-                    "ai_response": ticket.ai_response,
-                }
-
-                # Build history for AI
-                history_msgs = (
-                    db.query(ChatMessage)
-                    .filter(ChatMessage.ticket_id == ticket_id)
-                    .order_by(ChatMessage.created_at.asc())
-                    .limit(10)
-                    .all()
-                )
-                history = []
-                for hm in history_msgs:
-                    history.append({
-                        "sender_role": "ai" if hm.is_bot else user.role,
-                        "content": hm.message,
+                    await manager.broadcast_to_ticket(ticket_id, {
+                        "sender_name": "System",
+                        "sender_role": "system",
+                        "content": resolved_notice,
+                        "is_ai": True,
+                        "timestamp": datetime.utcnow().isoformat(),
+                        "ticket_resolved": True
                     })
-
-                ai_reply = ai_chat_response(ticket_id, content, history, ticket_context)
-
-                ai_msg = ChatMessage(
-                    ticket_id=ticket_id,
-                    user_id=None,
-                    message=ai_reply,
-                    is_bot=True,
-                    created_at=datetime.utcnow(),
-                )
-                db.add(ai_msg)
-                db.commit()
-                db.refresh(ai_msg)
-
-                ai_payload = {
-                    "id": ai_msg.id,
-                    "sender_name": "AI Agent",
-                    "sender_role": "ai",
-                    "content": ai_reply,
-                    "is_ai": True,
-                    "timestamp": ai_msg.created_at.isoformat() if ai_msg.created_at else None,
-                }
-                await manager.broadcast_to_ticket(ticket_id, ai_payload)
-
-                sentiment = analyze_sentiment(content)
-                ticket.sentiment_score = sentiment.get("score")
-                ticket.sentiment_label = sentiment.get("label")
-                db.add(ticket)
-                db.commit()
 
         except WebSocketDisconnect:
             manager.disconnect(websocket, ticket_id)
@@ -699,30 +823,33 @@ def get_agent_performance():
 
 
 @app.post("/api/ai/whisper-chat")
-async def ai_whisper_chat(chat_request: dict, db: Session = Depends(get_db)):
+async def ai_whisper_chat(request: Request, db: Session = Depends(get_db)):
     """General AI interaction for the floating Whisper Bot with ticket update awareness"""
+    chat_request = await request.json()
     user_id = None
     user_name = "User"
     user_email = ""
+    user_role = "user"
     
-    # Try to extract token from 'Authorization' field in body OR from headers
-    token = None
-    auth_header = chat_request.get("Authorization")
+    # Extract token from headers
+    auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
         token = auth_header.split(" ")[1]
-        
-    user_role = "user"
-    if token:
         try:
             payload = decode_token(token)
             user_id = payload.get("sub")
             user = db.query(User).filter(User.id == user_id).first()
             if user:
                 user_name = user.name
-                user_email = user.email.lower().strip()
+                user_email = (user.email or "").lower().strip()
                 user_role = user.role
+            else:
+                raise HTTPException(status_code=401, detail="Invalid user session")
         except Exception as e:
             print(f"Whisper Auth Error: {e}")
+            raise HTTPException(status_code=401, detail="Authentication failed")
+    else:
+        raise HTTPException(status_code=401, detail="Authentication required")
 
     user_message = chat_request.get("message", "")
     if not user_message:
@@ -810,24 +937,24 @@ def suggest_agent(ticket_id: str):
     return sorted(suggestions, key=lambda x: x['score'], reverse=True)
 
 
-@app.post("/api/admin/create-agent")
-def create_agent(formData: UserCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user)):
-    """Admin creates new agent"""
-    if current_user.role != "admin":
-        raise HTTPException(status_code=403, detail="Only admins can create agents")
-    
+@app.post("/api/admin/create-staff")
+def create_staff(formData: UserCreate, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    """Admin creates new staff member (Agent or Admin)"""
     db_user = db.query(User).filter(User.email == formData.email).first()
     if db_user:
         raise HTTPException(status_code=400, detail="Email already registered")
     
     hashed_password = get_password_hash(formData.password)
     employee_id = formData.employee_id.strip() if formData.employee_id else None
+    
+    # Allow specifying role, default to agent
+    target_role = formData.role if formData.role in ["agent", "admin"] else "agent"
 
     db_user = User(
         name=formData.name,
         email=formData.email,
         hashed_password=hashed_password,
-        role="agent",
+        role=target_role,
         employee_id=employee_id,
         department=formData.department
     )
@@ -1021,13 +1148,7 @@ async def mark_all_read(db: Session = Depends(get_db), current_user: User = Depe
     return {"status": "ok"}
 
 
-frontend_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend")
-if not os.path.exists(frontend_path):
-    os.makedirs(frontend_path, exist_ok=True)
 
-# Serve frontend static files from the web root, with HTMLfallback enabled so
-# that / and /login.html work directly without needing a redirect.
-app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend")
 
 @app.get("/api/analytics/sla-compliance")
 async def get_sla_compliance(current_user: User = Depends(get_current_admin), db: Session = Depends(get_db)):
@@ -1083,6 +1204,748 @@ async def publish_kb_article(item: KBPublishItem, db: Session = Depends(get_db),
     if not success:
         raise HTTPException(status_code=500, detail="Failed to update knowledge base")
     return {"status": "success", "message": "Article published"}
+
+# ============================================================
+# AGENT PORTAL — ENHANCED ENDPOINTS
+# ============================================================
+
+@app.get("/api/agent/dashboard-stats")
+def get_agent_dashboard_stats(db: Session = Depends(get_db), current_user: User = Depends(require_role("agent", "admin"))):
+    from sqlalchemy import func
+    from datetime import datetime, timedelta
+
+    now = datetime.utcnow()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    # Base query for assigned tickets
+    base_query = db.query(Ticket).filter(
+        (Ticket.assigned_to_id == current_user.id) | (Ticket.assigned_agent_name == current_user.name)
+    )
+
+    assigned = base_query.count()
+    open_t = base_query.filter(Ticket.status == StatusEnum.PENDING).count()
+    in_progress = base_query.filter(Ticket.status == StatusEnum.PROCESSING).count()
+    resolved = base_query.filter(Ticket.status == StatusEnum.RESOLVED).count()
+    escalated = base_query.filter(Ticket.status == StatusEnum.ESCALATED).count()
+    high_priority = base_query.filter(Ticket.priority == "High").count()
+    
+    # "waiting_for_user" is handled via processing status + internal notes typically, but we can query by a custom status string if it overrides SQLEnum. 
+    # For now, let's treat "waiting_for_user" as a state that might be captured in department/category or custom fields. Let's just track it by status if we add it.
+    
+    # Today's closed tickets
+    today_closed = base_query.filter(Ticket.status == StatusEnum.RESOLVED, Ticket.resolved_at >= today_start).count()
+
+    return {
+        "assigned": assigned,
+        "open": open_t,
+        "in_progress": in_progress,
+        "resolved": resolved,
+        "high_priority": high_priority,
+        "escalated": escalated,
+        "today_closed": today_closed,
+        "pending_user": 0 # Feature placeholder
+    }
+
+@app.get("/api/agent/my-tickets")
+def get_agent_my_tickets(
+    search: Optional[str] = None,
+    status: Optional[str] = None,
+    priority: Optional[str] = None,
+    department: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("agent", "admin"))
+):
+    query = db.query(Ticket).filter(
+        (Ticket.assigned_to_id == current_user.id) | (Ticket.assigned_agent_name == current_user.name)
+    )
+
+    if search:
+        query = query.filter((Ticket.title.ilike(f"%{search}%")) | (Ticket.id.ilike(f"%{search}%")) | (Ticket.submitter_name.ilike(f"%{search}%")))
+    if status:
+        query = query.filter(Ticket.status == status)
+    if priority:
+        query = query.filter(Ticket.priority == priority)
+    if department:
+        query = query.filter(Ticket.department == department)
+
+    tickets = query.order_by(Ticket.created_at.desc()).all()
+    # Simple SLA deadline computation overlay
+    result = []
+    sla_limits = {"High": 4, "Medium": 24, "Low": 72}
+    now = datetime.utcnow()
+    
+    for t in tickets:
+        sla_hours = sla_limits.get(str(t.priority).replace("PriorityEnum.", "").replace("Priority.", ""), 24)
+        deadline = t.created_at + timedelta(hours=sla_hours) if t.created_at else now
+        is_overdue = now > deadline and t.status != StatusEnum.RESOLVED
+        
+        result.append({
+            "id": t.id,
+            "title": t.title,
+            "submitter_name": t.submitter_name,
+            "submitter_email": t.submitter_email,
+            "category": t.category,
+            "priority": str(t.priority).replace("PriorityEnum.", "").replace("Priority.", "") if t.priority else None,
+            "status": str(t.status).replace("StatusEnum.", ""),
+            "department": t.department,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+            "sla_deadline": deadline.isoformat(),
+            "is_overdue": is_overdue
+        })
+    return result
+
+@app.get("/api/agent/performance")
+def get_agent_performance(db: Session = Depends(get_db), current_user: User = Depends(require_role("agent", "admin"))):
+    from sqlalchemy import func
+    base_query = db.query(Ticket).filter(
+        (Ticket.assigned_to_id == current_user.id) | (Ticket.assigned_agent_name == current_user.name)
+    )
+    total_resolved = base_query.filter(Ticket.status == StatusEnum.RESOLVED).count()
+    total_pending = base_query.filter(Ticket.status != StatusEnum.RESOLVED).count()
+    avg_res_time = db.query(func.avg(Ticket.resolution_minutes)).filter(
+        (Ticket.assigned_to_id == current_user.id) | (Ticket.assigned_agent_name == current_user.name),
+        Ticket.status == StatusEnum.RESOLVED,
+        Ticket.resolution_minutes != None
+    ).scalar() or 0
+    avg_csat = db.query(func.avg(Ticket.sentiment_score)).filter(
+        (Ticket.assigned_to_id == current_user.id) | (Ticket.assigned_agent_name == current_user.name),
+        Ticket.sentiment_score != None
+    ).scalar() or 0
+
+    return {
+        "total_resolved": total_resolved,
+        "total_pending": total_pending,
+        "avg_resolution_hours": round(avg_res_time / 60, 1),
+        "customer_satisfaction": round(avg_csat * 100, 1) # simple scaling
+    }
+
+# ============================================================
+# ADMIN PORTAL — ENHANCED ENDPOINTS
+# ============================================================
+
+# ---- 1. DASHBOARD STATS ----
+@app.get("/api/admin/dashboard-stats")
+def get_admin_dashboard_stats(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    from sqlalchemy import func
+    from datetime import timedelta
+
+    now = datetime.utcnow()
+    sla_hours = {"High": 4, "Medium": 24, "Low": 72}
+
+    total = db.query(func.count(Ticket.id)).scalar() or 0
+    open_t = db.query(func.count(Ticket.id)).filter(Ticket.status == StatusEnum.PENDING).scalar() or 0
+    in_progress = db.query(func.count(Ticket.id)).filter(Ticket.status == StatusEnum.PROCESSING).scalar() or 0
+    resolved = db.query(func.count(Ticket.id)).filter(Ticket.status == StatusEnum.RESOLVED).scalar() or 0
+    escalated = db.query(func.count(Ticket.id)).filter(Ticket.status == StatusEnum.ESCALATED).scalar() or 0
+    high_priority = db.query(func.count(Ticket.id)).filter(Ticket.priority == "High").scalar() or 0
+    total_agents = db.query(func.count(User.id)).filter(User.role == "agent", User.is_active == True).scalar() or 0
+    total_users = db.query(func.count(User.id)).filter(User.role == "user").scalar() or 0
+
+    # Overdue = non-resolved tickets older than their SLA window
+    all_open = db.query(Ticket).filter(Ticket.status.in_([StatusEnum.PENDING, StatusEnum.PROCESSING, StatusEnum.ESCALATED])).all()
+    overdue = 0
+    for t in all_open:
+        if t.created_at:
+            hours_limit = sla_hours.get(str(t.priority).replace("PriorityEnum.", "").replace("Priority.", ""), 24)
+            age_hours = (now - t.created_at).total_seconds() / 3600
+            if age_hours > hours_limit:
+                overdue += 1
+
+    return {
+        "total": total,
+        "open": open_t,
+        "in_progress": in_progress,
+        "resolved": resolved,
+        "escalated": escalated,
+        "high_priority": high_priority,
+        "overdue": overdue,
+        "total_agents": total_agents,
+        "total_users": total_users,
+        "resolution_rate": round((resolved / total * 100), 1) if total > 0 else 0,
+    }
+
+
+# ---- 2. USER MANAGEMENT ----
+@app.get("/api/admin/users")
+def list_all_users(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    from sqlalchemy import func
+    users = db.query(User).filter(User.role == "user").order_by(User.created_at.desc()).all()
+    result = []
+    for u in users:
+        ticket_count = db.query(func.count(Ticket.id)).filter(Ticket.user_id == u.id).scalar() or 0
+        result.append({
+            "id": u.id,
+            "name": u.name,
+            "email": u.email,
+            "department": u.department or "N/A",
+            "is_active": u.is_active,
+            "ticket_count": ticket_count,
+            "created_at": u.created_at.isoformat() if u.created_at else None,
+        })
+    return result
+
+
+class UserStatusUpdate(BaseModel):
+    is_active: bool
+
+@app.patch("/api/admin/users/{user_id}/status")
+def toggle_user_status(user_id: str, payload: UserStatusUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.is_active = payload.is_active
+    db.commit()
+    return {"id": user.id, "is_active": user.is_active, "message": "Status updated"}
+
+
+class ResetPasswordPayload(BaseModel):
+    new_password: str
+
+@app.patch("/api/admin/users/{user_id}/reset-password")
+def reset_user_password(user_id: str, payload: ResetPasswordPayload, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.hashed_password = get_password_hash(payload.new_password)
+    db.commit()
+    return {"message": "Password reset successfully"}
+
+
+# ---- 3. AGENT MANAGEMENT ----
+@app.get("/api/admin/agents")
+def list_all_agents(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    from sqlalchemy import func
+    agents = db.query(User).filter(User.role == "agent").order_by(User.created_at.desc()).all()
+    result = []
+    for a in agents:
+        open_count = db.query(func.count(Ticket.id)).filter(
+            Ticket.assigned_to_id == a.id,
+            Ticket.status.in_([StatusEnum.PENDING, StatusEnum.PROCESSING, StatusEnum.ESCALATED])
+        ).scalar() or 0
+        resolved_count = db.query(func.count(Ticket.id)).filter(
+            Ticket.assigned_to_id == a.id,
+            Ticket.status == StatusEnum.RESOLVED
+        ).scalar() or 0
+        avg_minutes = db.query(func.avg(Ticket.resolution_minutes)).filter(
+            Ticket.assigned_to_id == a.id,
+            Ticket.resolution_minutes != None
+        ).scalar() or 0
+        result.append({
+            "id": a.id,
+            "name": a.name,
+            "email": a.email,
+            "department": a.department or "General",
+            "employee_id": a.employee_id or "N/A",
+            "is_active": a.is_active,
+            "open_count": open_count,
+            "resolved_count": resolved_count,
+            "avg_resolution_hours": round((avg_minutes or 0) / 60, 1),
+            "created_at": a.created_at.isoformat() if a.created_at else None,
+        })
+    return result
+
+
+class AgentUpdatePayload(BaseModel):
+    name: Optional[str] = None
+    department: Optional[str] = None
+    employee_id: Optional[str] = None
+
+@app.patch("/api/admin/agents/{agent_id}")
+def update_agent(agent_id: str, payload: AgentUpdatePayload, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    agent = db.query(User).filter(User.id == agent_id, User.role == "agent").first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    if payload.name: agent.name = payload.name
+    if payload.department: agent.department = payload.department
+    if payload.employee_id: agent.employee_id = payload.employee_id
+    db.commit()
+    db.refresh(agent)
+    return {"id": agent.id, "name": agent.name, "department": agent.department, "message": "Agent updated"}
+
+
+class AgentStatusPayload(BaseModel):
+    is_active: bool
+
+@app.patch("/api/admin/agents/{agent_id}/status")
+def toggle_agent_status(agent_id: str, payload: AgentStatusPayload, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    agent = db.query(User).filter(User.id == agent_id).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    agent.is_active = payload.is_active
+    db.commit()
+    return {"id": agent.id, "is_active": agent.is_active, "message": "Agent status updated"}
+
+
+# ---- 4. AI SUGGESTIONS ----
+@app.get("/api/admin/ai-suggestions")
+def get_ai_suggestions(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    # Return tickets that have AI-generated data that hasn't been manually overridden (assigned but pending review)
+    tickets = db.query(Ticket).filter(
+        Ticket.category != None,
+        Ticket.priority != None,
+        Ticket.status.in_([StatusEnum.PENDING, StatusEnum.PROCESSING, StatusEnum.ESCALATED])
+    ).order_by(Ticket.created_at.desc()).limit(50).all()
+
+    result = []
+    for t in tickets:
+        result.append({
+            "id": t.id,
+            "title": t.title,
+            "submitter_name": t.submitter_name,
+            "ai_category": t.category,
+            "ai_priority": str(t.priority).replace("PriorityEnum.", "").replace("Priority.", "") if t.priority else None,
+            "ai_suggested_agent": t.assigned_agent_name,
+            "status": str(t.status),
+            "urgency_score": t.urgency_score,
+            "ai_response_preview": (t.ai_response or "")[:200] if t.ai_response else "",
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+        })
+    return result
+
+
+class AIApprovePayload(BaseModel):
+    pass
+
+@app.post("/api/admin/tickets/{ticket_id}/approve-ai")
+def approve_ai_suggestion(ticket_id: str, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    # Mark as approved by updating status to processing if still pending
+    if ticket.status == StatusEnum.PENDING:
+        ticket.status = StatusEnum.PROCESSING
+        db.commit()
+    return {"message": "AI suggestion approved", "ticket_id": ticket_id}
+
+
+class AIOverridePayload(BaseModel):
+    category: Optional[str] = None
+    priority: Optional[str] = None
+    agent_id: Optional[str] = None
+
+@app.post("/api/admin/tickets/{ticket_id}/override-ai")
+def override_ai_suggestion(ticket_id: str, payload: AIOverridePayload, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if payload.category:
+        ticket.category = payload.category
+    if payload.priority:
+        from backend.models import PriorityEnum
+        try:
+            ticket.priority = PriorityEnum(payload.priority)
+        except ValueError:
+            pass
+    if payload.agent_id:
+        agent = db.query(User).filter(User.id == payload.agent_id).first()
+        if agent:
+            ticket.assigned_to_id = agent.id
+            ticket.assigned_agent_name = agent.name
+    ticket.status = StatusEnum.PROCESSING
+    db.commit()
+    return {"message": "AI override applied", "ticket_id": ticket_id}
+
+
+# ---- 5. REPORTS ----
+@app.get("/api/admin/reports/monthly")
+def get_monthly_report(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    from sqlalchemy import func, extract
+    from datetime import timedelta
+
+    result = []
+    now = datetime.utcnow()
+    for i in range(11, -1, -1):
+        target = now - timedelta(days=i * 30)
+        month_str = target.strftime("%b %Y")
+        count = db.query(func.count(Ticket.id)).filter(
+            extract("year", Ticket.created_at) == target.year,
+            extract("month", Ticket.created_at) == target.month
+        ).scalar() or 0
+        resolved_count = db.query(func.count(Ticket.id)).filter(
+            extract("year", Ticket.created_at) == target.year,
+            extract("month", Ticket.created_at) == target.month,
+            Ticket.status == StatusEnum.RESOLVED
+        ).scalar() or 0
+        result.append({"month": month_str, "total": count, "resolved": resolved_count})
+    return result
+
+
+@app.get("/api/admin/reports/department")
+def get_department_report(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    from sqlalchemy import func
+    dept_data = db.query(
+        Ticket.department,
+        func.count(Ticket.id).label("total"),
+        func.sum((Ticket.status == StatusEnum.RESOLVED).cast(db.bind.dialect.type_descriptor(None) if False else __import__("sqlalchemy").Integer)).label("resolved")
+    ).group_by(Ticket.department).all()
+
+    result = []
+    for dept, total, resolved in dept_data:
+        open_count = db.query(func.count(Ticket.id)).filter(
+            Ticket.department == dept,
+            Ticket.status != StatusEnum.RESOLVED
+        ).scalar() or 0
+        result.append({
+            "department": dept or "Unclassified",
+            "total": total,
+            "open": open_count,
+        })
+    return result
+
+
+@app.get("/api/admin/reports/sla")
+def get_sla_report(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    from sqlalchemy import func
+    sla_limits = {"High": 4, "Medium": 24, "Low": 72}
+
+    result = []
+    for priority, limit_hours in sla_limits.items():
+        total = db.query(func.count(Ticket.id)).filter(
+            Ticket.priority == priority
+        ).scalar() or 0
+        within_sla = db.query(func.count(Ticket.id)).filter(
+            Ticket.priority == priority,
+            Ticket.status == StatusEnum.RESOLVED,
+            Ticket.resolution_minutes <= limit_hours * 60
+        ).scalar() or 0
+        breached = db.query(func.count(Ticket.id)).filter(
+            Ticket.priority == priority,
+            Ticket.status == StatusEnum.RESOLVED,
+            Ticket.resolution_minutes > limit_hours * 60
+        ).scalar() or 0
+        compliance = round((within_sla / max(within_sla + breached, 1)) * 100, 1)
+        result.append({
+            "priority": priority,
+            "sla_hours": limit_hours,
+            "total": total,
+            "within_sla": within_sla,
+            "breached": breached,
+            "compliance_rate": compliance,
+        })
+    return result
+
+
+# ---- 6. KNOWLEDGE BASE MANAGEMENT ----
+class KBArticleCreate(BaseModel):
+    title: str
+    question: str
+    answer: str
+    category: Optional[str] = "General"
+    keywords: Optional[str] = ""
+
+class KBArticleUpdate(BaseModel):
+    title: Optional[str] = None
+    question: Optional[str] = None
+    answer: Optional[str] = None
+    category: Optional[str] = None
+    keywords: Optional[str] = None
+    is_active: Optional[bool] = None
+
+@app.get("/api/kb/articles")
+def list_kb_articles(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin", "agent"))):
+    articles = db.query(KBArticle).order_by(KBArticle.created_at.desc()).all()
+    return [{
+        "id": a.id, "title": a.title, "question": a.question, "answer": a.answer,
+        "category": a.category, "keywords": a.keywords, "is_active": a.is_active,
+        "created_by": a.created_by,
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+        "updated_at": a.updated_at.isoformat() if a.updated_at else None,
+    } for a in articles]
+
+@app.post("/api/kb/articles", status_code=201)
+def create_kb_article(payload: KBArticleCreate, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin", "agent"))):
+    is_active = True if current_user.role == "admin" else False
+    article = KBArticle(
+        title=payload.title,
+        question=payload.question,
+        answer=payload.answer,
+        category=payload.category,
+        keywords=payload.keywords,
+        created_by=current_user.name,
+        is_active=is_active
+    )
+    db.add(article)
+    db.commit()
+    db.refresh(article)
+    # Only push to vector KB if active
+    if is_active:
+        try:
+            add_to_knowledge_base({
+                "question": payload.question,
+                "answer": payload.answer,
+                "category": payload.category or "General",
+                "keywords": payload.keywords.split(",") if payload.keywords else []
+            })
+        except Exception as e:
+            print(f"KB vector push error (non-fatal): {e}")
+    return {"id": article.id, "title": article.title, "message": "Article created. Pending admin approval." if not is_active else "Article created"}
+
+@app.put("/api/kb/articles/{article_id}")
+def update_kb_article(article_id: str, payload: KBArticleUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    article = db.query(KBArticle).filter(KBArticle.id == article_id).first()
+    if not article:
+        raise HTTPException(status_code=404, detail="Article not found")
+    if payload.title is not None: article.title = payload.title
+    if payload.question is not None: article.question = payload.question
+    if payload.answer is not None: article.answer = payload.answer
+    if payload.category is not None: article.category = payload.category
+    if payload.keywords is not None: article.keywords = payload.keywords
+    if payload.is_active is not None: article.is_active = payload.is_active
+    db.commit()
+    return {"id": article.id, "message": "Article updated"}
+
+@app.delete("/api/kb/articles/{article_id}")
+def delete_kb_article(article_id: str, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    article = db.query(KBArticle).filter(KBArticle.id == article_id).first()
+    if not article:
+        raise HTTPException(status_code=404, detail="Article not found")
+    db.delete(article)
+    db.commit()
+    return {"message": "Article deleted"}
+
+
+# ---- 7. SYSTEM SETTINGS ----
+DEFAULT_SETTINGS = {
+    "sla_high_hours": "4",
+    "sla_medium_hours": "24",
+    "sla_low_hours": "72",
+    "departments": "Network Team,Hardware Team,Software Team,Security Team,IT Support",
+    "ticket_categories": "Hardware,Software,Network,Access Request,Security,General",
+    "escalation_threshold_hours": "48",
+    "max_tickets_per_agent": "10",
+    "mail_notifications_enabled": "true",
+    "auto_assign_enabled": "true",
+}
+
+@app.get("/api/admin/settings")
+def get_system_settings(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    settings = {}
+    for key, default_val in DEFAULT_SETTINGS.items():
+        row = db.query(SystemSettings).filter(SystemSettings.key == key).first()
+        settings[key] = row.value if row else default_val
+    return settings
+
+@app.post("/api/admin/settings")
+def save_system_settings(payload: dict, db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    for key, value in payload.items():
+        row = db.query(SystemSettings).filter(SystemSettings.key == key).first()
+        if row:
+            row.value = str(value)
+        else:
+            db.add(SystemSettings(key=key, value=str(value)))
+    db.commit()
+    return {"message": "Settings saved successfully"}
+
+
+# ---- 8. ADMIN ALERTS (Notifications Center) ----
+@app.get("/api/admin/alerts")
+def get_admin_alerts(db: Session = Depends(get_db), current_user: User = Depends(require_role("admin"))):
+    from sqlalchemy import func
+    from datetime import timedelta
+
+    alerts = []
+    now = datetime.utcnow()
+
+    # Critical tickets (High priority + unresolved > 2 hours)
+    critical = db.query(Ticket).filter(
+        Ticket.priority == "High",
+        Ticket.status.in_([StatusEnum.PENDING, StatusEnum.PROCESSING]),
+        Ticket.created_at < now - timedelta(hours=2)
+    ).all()
+    for t in critical:
+        age_h = round((now - t.created_at).total_seconds() / 3600, 1)
+        alerts.append({
+            "type": "critical",
+            "icon": "🚨",
+            "title": f"High Priority Ticket Unresolved ({age_h}h old)",
+            "message": t.title,
+            "ticket_id": t.id,
+            "severity": "danger",
+        })
+
+    # SLA violations (any priority breaching their limit)
+    sla_limits = {"High": 4, "Medium": 24, "Low": 72}
+    for priority, limit_h in sla_limits.items():
+        overdue = db.query(Ticket).filter(
+            Ticket.priority == priority,
+            Ticket.status != StatusEnum.RESOLVED,
+            Ticket.created_at < now - timedelta(hours=limit_h)
+        ).count()
+        if overdue > 0:
+            alerts.append({
+                "type": "sla",
+                "icon": "⏰",
+                "title": f"SLA Breach: {overdue} {priority} priority ticket(s) overdue",
+                "message": f"{priority} priority SLA is {limit_h}h. {overdue} ticket(s) have exceeded this.",
+                "ticket_id": None,
+                "severity": "warning",
+            })
+
+    # Agent overload (agents with > 10 open tickets)
+    from sqlalchemy import func as sqlfunc
+    agents = db.query(User).filter(User.role == "agent", User.is_active == True).all()
+    for agent in agents:
+        open_count = db.query(func.count(Ticket.id)).filter(
+            Ticket.assigned_to_id == agent.id,
+            Ticket.status.in_([StatusEnum.PENDING, StatusEnum.PROCESSING])
+        ).scalar() or 0
+        if open_count >= 8:
+            alerts.append({
+                "type": "overload",
+                "icon": "👤",
+                "title": f"Agent Overloaded: {agent.name}",
+                "message": f"{agent.name} has {open_count} open tickets. Consider redistributing.",
+                "ticket_id": None,
+                "severity": "warning",
+            })
+
+    # Old unresolved tickets (> 7 days)
+    very_old = db.query(func.count(Ticket.id)).filter(
+        Ticket.status.in_([StatusEnum.PENDING, StatusEnum.PROCESSING]),
+        Ticket.created_at < now - timedelta(days=7)
+    ).scalar() or 0
+    if very_old > 0:
+        alerts.append({
+            "type": "stale",
+            "icon": "📅",
+            "title": f"{very_old} Stale Ticket(s) (> 7 days old)",
+            "message": "These tickets have been unresolved for over 7 days and may need attention.",
+            "ticket_id": None,
+            "severity": "info",
+        })
+
+    return {
+        "alerts": alerts,
+        "total_critical": sum(1 for a in alerts if a["type"] == "critical"),
+        "total_sla": sum(1 for a in alerts if a["type"] == "sla"),
+        "total_overload": sum(1 for a in alerts if a["type"] == "overload"),
+    }
+
+
+
+
+
+
+# ---- AGENT KB READ-ONLY ENDPOINT ----
+@app.get("/api/agent/kb-articles")
+def get_agent_kb_articles(
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("agent", "admin"))
+):
+    """Agent read-only view of active knowledge base articles."""
+    query = db.query(KBArticle).filter(KBArticle.is_active == True)
+    if search:
+        query = query.filter(
+            (KBArticle.title.ilike(f"%{search}%")) |
+            (KBArticle.question.ilike(f"%{search}%")) |
+            (KBArticle.answer.ilike(f"%{search}%")) |
+            (KBArticle.keywords.ilike(f"%{search}%"))
+        )
+    if category:
+        query = query.filter(KBArticle.category == category)
+    articles = query.order_by(KBArticle.updated_at.desc()).all()
+    return [{
+        "id": a.id, "title": a.title, "question": a.question, "answer": a.answer,
+        "category": a.category, "keywords": a.keywords,
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+    } for a in articles]
+
+
+# ---- AGENT ESCALATION ENDPOINT ----
+class AgentEscalatePayload(BaseModel):
+    reason: str
+
+@app.post("/api/agent/tickets/{ticket_id}/escalate")
+async def agent_escalate_ticket(
+    ticket_id: str,
+    payload: AgentEscalatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("agent", "admin"))
+):
+    """Agent escalates a ticket with a mandatory reason."""
+    ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+
+    old_status = ticket.status
+    ticket.status = StatusEnum.ESCALATED
+    ticket.updated_at = datetime.utcnow()
+
+    # Log as an internal work update
+    update = WorkUpdate(
+        ticket_id=ticket_id,
+        agent_id=current_user.id,
+        agent_name=current_user.name,
+        update_type="escalation",
+        content=f"Escalated by {current_user.name}. Reason: {payload.reason}",
+        is_visible_to_user=True
+    )
+    db.add(update)
+    db.commit()
+    db.refresh(ticket)
+
+    # Broadcast status change
+    try:
+        await manager.broadcast_to_ticket(ticket_id, {
+            "type": "ticket_escalated",
+            "sender_name": "System",
+            "sender_role": "system",
+            "content": f"⚠️ Ticket escalated by {current_user.name}. Reason: {payload.reason}",
+            "is_ai": False,
+            "timestamp": datetime.utcnow().isoformat(),
+        })
+    except Exception as e:
+        print(f"Broadcast error (non-fatal): {e}")
+
+    # Notify admins
+    try:
+        admins = db.query(User).filter(User.role == "admin").all()
+        for admin in admins:
+            notif = Notification(
+                user_id=admin.id,
+                message=f"Ticket '{ticket.title}' escalated by {current_user.name}. Reason: {payload.reason}",
+                type="warning",
+                ticket_id=ticket_id
+            )
+            db.add(notif)
+        db.commit()
+    except Exception as e:
+        print(f"Escalation notification error (non-fatal): {e}")
+
+    return {"message": "Ticket escalated", "ticket_id": ticket_id}
+
+
+# ---- AGENT INTERNAL NOTES (via WorkUpdate) ----
+@app.post("/api/agent/tickets/{ticket_id}/internal-note")
+async def post_internal_note(
+    ticket_id: str,
+    payload: WorkUpdateCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("agent", "admin"))
+):
+    """Post an internal note (work update) to a ticket."""
+    update = WorkUpdate(
+        ticket_id=ticket_id,
+        agent_id=current_user.id,
+        agent_name=current_user.name,
+        update_type=payload.update_type or "note",
+        content=payload.content,
+        is_visible_to_user=payload.is_visible_to_user
+    )
+    db.add(update)
+    db.commit()
+    db.refresh(update)
+    return {"id": update.id, "message": "Note added"}
+
+
+# -------- STATIC FILES (must be last, after all API routes) --------
+frontend_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend")
+if not os.path.exists(frontend_path):
+    os.makedirs(frontend_path, exist_ok=True)
+app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend")
+
 
 if __name__ == "__main__":
     import uvicorn

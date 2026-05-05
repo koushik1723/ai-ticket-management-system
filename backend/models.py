@@ -26,6 +26,7 @@ class User(Base):
     role = Column(String(50), default="user", nullable=False)
     employee_id = Column(String(50), unique=True, nullable=True)
     department = Column(String(100), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 class Ticket(Base):
@@ -119,3 +120,23 @@ class Notification(Base):
     ticket_id = Column(String, nullable=True)
     is_read = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+class KBArticle(Base):
+    __tablename__ = "kb_articles"
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    title = Column(String(300), nullable=False)
+    question = Column(Text, nullable=False)
+    answer = Column(Text, nullable=False)
+    category = Column(String(100), nullable=True)
+    keywords = Column(Text, nullable=True)  # JSON list stored as text
+    is_active = Column(Boolean, default=True)
+    created_by = Column(String(100), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+class SystemSettings(Base):
+    __tablename__ = "system_settings"
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    key = Column(String(100), unique=True, nullable=False)
+    value = Column(Text, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

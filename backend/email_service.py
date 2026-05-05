@@ -3,6 +3,7 @@ Email notification service for the AI Ticket System.
 Uses SMTP to send transactional emails. Falls back to logging if SMTP is not configured.
 """
 import os
+import sys
 import smtplib
 import logging
 from email.mime.text import MIMEText
@@ -11,6 +12,16 @@ from dotenv import load_dotenv
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+
+def _safe_print(msg: str):
+    """Print safely on Windows by encoding to UTF-8, replacing unknown chars."""
+    try:
+        sys.stdout.buffer.write((msg + "\n").encode("utf-8"))
+        sys.stdout.buffer.flush()
+    except Exception:
+        # Fallback: strip non-ASCII chars
+        safe = msg.encode("ascii", errors="replace").decode("ascii")
+        print(safe)
 
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
@@ -25,7 +36,7 @@ def _send_email(to_email: str, subject: str, html_body: str):
     if not SMTP_ENABLED:
         logger.info(f"[EMAIL-LOG] To: {to_email} | Subject: {subject}")
         logger.info(f"[EMAIL-LOG] Body: {html_body[:200]}...")
-        print(f"📧 [EMAIL-LOG] To: {to_email} | Subject: {subject}")
+        _safe_print(f"[EMAIL-LOG] To: {to_email} | Subject: {subject}")
         return
 
     try:
@@ -43,7 +54,7 @@ def _send_email(to_email: str, subject: str, html_body: str):
         logger.info(f"Email sent to {to_email}: {subject}")
     except Exception as e:
         logger.error(f"Failed to send email to {to_email}: {e}")
-        print(f"⚠️ Email send failed: {e}")
+        _safe_print(f"[EMAIL-ERROR] Email send failed: {e}")
 
 
 def _email_template(title: str, content: str) -> str:

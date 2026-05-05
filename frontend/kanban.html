@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kanban Board</title>
+    <title>Kanban Board | AI Ticket Management System</title>
     <link rel="stylesheet" href="styles.css" />
     <style>
         .board-header {
@@ -12,7 +12,8 @@
             justify-content: space-between;
             align-items: center;
             padding: 1rem 1.5rem;
-            background: rgba(10, 10, 15, 0.85);
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(20px);
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             position: sticky;
             top: 0;
@@ -42,7 +43,8 @@
         }
         
         .kanban-col {
-            background: rgba(255, 255, 255, 0.03);
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
             border: 1px solid rgba(255, 255, 255, 0.08);
             border-radius: 12px;
             padding: 12px;
@@ -68,7 +70,8 @@
         }
         
         .kanban-card {
-            background: rgba(255, 255, 255, 0.05);
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(5px);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 8px;
             padding: 12px;
@@ -176,7 +179,7 @@
     </style>
 </head>
 
-<body>
+<body class="kanban-page">
     <header class="board-header">
         <div class="board-title">
             <span>🗂️</span>

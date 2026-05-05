@@ -5,16 +5,15 @@
 (function() {
     const botHTML = `
         <div id="whisper-bot-trigger" class="whisper-bot-trigger">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 24px; height: 24px;">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
             </svg>
-            <div class="whisper-badge"></div>
         </div>
         <div id="whisper-bot-window" class="whisper-bot-window hidden">
             <div class="bot-header">
-                <div class="bot-title">✨ Whisper Companion</div>
+                <div class="bot-title">✨ AI Whisper Companion</div>
                 <div style="display: flex; gap: 0.5rem; align-items: center;">
-                    <button class="feedback-trigger-btn" id="bot-feedback-open" title="Give Feedback" style="width: auto; padding: 2px 8px; border-radius: 12px; font-size: 11px;">Feedback</button>
+                    <button class="feedback-trigger-btn btn" id="bot-feedback-open" title="Give Feedback" style="padding: 2px 8px; border-radius: 12px; font-size: 11px;">Feedback</button>
                     <button class="whisper-close" id="bot-close">✕</button>
                 </div>
             </div>
@@ -22,8 +21,8 @@
                 <div class="bot-msg ai">Hi! I'm your AI Whisperer. How can I help you today? You can ask me how to use the system or check ticket statuses!</div>
             </div>
             <div id="feedback-form-area" class="feedback-area hidden">
-                <div style="font-size: 0.85rem; font-weight: 600; margin-bottom: 0.5rem; color: var(--accent-secondary);">Share your feedback</div>
-                <textarea id="feedback-text" placeholder="Tell us what you think..." style="width: 100%; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.05); color: white; padding: 0.5rem; font-size: 0.8rem; resize: none; margin-bottom: 0.5rem;" rows="3"></textarea>
+                <div style="font-size: 0.85rem; font-weight: 600; margin-bottom: 0.5rem; color: var(--accent);">Share your feedback</div>
+                <textarea id="feedback-text" class="form-control" placeholder="Tell us what you think..." style="font-size: 0.8rem; resize: none; margin-bottom: 0.5rem;" rows="3"></textarea>
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <div class="rating-stars">
                         <span class="star" data-value="1">⭐</span>
@@ -56,6 +55,20 @@
 
     trigger.onclick = () => windowEl.classList.toggle('hidden');
     closeBtn.onclick = () => windowEl.classList.add('hidden');
+
+    // Security: Hide bot if no token exists
+    function checkAuth() {
+        const token = localStorage.getItem('ai_ticket_token');
+        if (!token) {
+            trigger.style.display = 'none';
+            windowEl.classList.add('hidden');
+        } else {
+            trigger.style.display = 'flex';
+        }
+    }
+    checkAuth();
+    // Re-check every few seconds or on focus
+    window.addEventListener('focus', checkAuth);
 
     async function sendMessage() {
         const text = input.value.trim();

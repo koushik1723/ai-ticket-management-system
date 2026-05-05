@@ -11,6 +11,7 @@ from backend.agents import (
     escalate_ticket,
 )
 
+
 def get_least_busy_agent(db, department: str) -> User:
     """Finds the agent in the given department with the fewest open tickets."""
     # Find all agents in this department
@@ -50,6 +51,7 @@ async def process_ticket(ticket_id: str):
             "description": ticket.description,
             "submitter_name": ticket.submitter_name,
         }
+
 
         # -----------------------------------------------------------------
         # PRE-CHECK: EXACT MATCH
@@ -102,18 +104,19 @@ async def process_ticket(ticket_id: str):
             ticket.department = escalation_result.get("department")
             ticket.status = StatusEnum.ESCALATED
             ticket.resolved_at = datetime.utcnow()
-            
-            # Smart Routing: Assign to least busy agent
-            agent = get_least_busy_agent(db, ticket.department)
-            if agent:
-                ticket.assigned_to_id = agent.id
-                ticket.assigned_agent_name = agent.name
         else:
             # AGENT 4: Auto-Responder
             responder_result = generate_auto_response(ticket_data, solution_result.get("solution"))
             ticket.ai_response = responder_result.get("response")
             ticket.status = StatusEnum.RESOLVED
             ticket.resolved_at = datetime.utcnow()
+
+        # Smart Routing: Always assign to least busy agent in the department
+        dept = ticket.department or ticket.category or "IT Support"
+        agent = get_least_busy_agent(db, dept)
+        if agent:
+            ticket.assigned_to_id = agent.id
+            ticket.assigned_agent_name = agent.name
 
         # -----------------------------------------------------------------
         # AGENT 6: AI WHISPERER (PROACTIVE TIPS)
@@ -132,6 +135,7 @@ async def process_ticket(ticket_id: str):
             ticket.resolution_minutes = round(time_diff, 1)
         
         db.commit()
+
 
         # --- EMAIL NOTIFICATIONS ---
         from backend.email_service import send_ticket_resolved_email, send_ticket_escalated_email

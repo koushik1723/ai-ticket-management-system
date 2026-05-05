@@ -1,197 +1,127 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Ticket System - Support, Instantly</title>
+    <title>AI Ticket System | Support, Instantly</title>
     <link rel="stylesheet" href="styles.css">
 </head>
-
 <body>
-
-    <!-- Navbar -->
     <nav class="navbar">
         <div class="container nav-content">
-            <a href="/" class="logo">🎫 <span>AI Ticket System</span></a>
-            <div class="nav-links">
+            <a href="index.html" class="logo">🎫 AI Support</a>
+            <div class="nav-links" id="nav-auth">
                 <a href="login.html" id="nav-login-link">Login</a>
-                <a href="portal.html" id="nav-portal-link" style="display: none;">Go to Portal</a>
-                <a href="https://github.com/krish/sdp_project" target="_blank" rel="noopener noreferrer">GitHub / Docs</a>
-            </div>
-            <div class="nav-user" id="nav-user-section" style="display: none;">
-                <span id="user-name-display" style="color: var(--text-muted); margin-right: 1rem;"></span>
-                <button class="btn btn-ghost" onclick="logout()" style="font-size: 0.9rem; padding: 0.4rem 0.8rem;">Logout</button>
+                <a href="https://github.com/krish/sdp_project" target="_blank">GitHub</a>
             </div>
         </div>
     </nav>
 
-    <header class="hero">
+    <header class="hero container">
         <div class="hero-glow"></div>
-        <div class="container" style="position: relative; z-index: 1;">
-            <h1>AI-Powered Support, <br>Instantly.</h1>
-            <p style="font-size: 1.35rem; color: #4a5568; max-width: 750px; margin: 0 auto 3rem; font-weight: 450;">
-                Transform your IT service management with the world's most intelligent agent-based ticketing platform. Built for agility, designed for humans.
-            </p>
-            <div style="display: flex; gap: 1.25rem; justify-content: center;">
-                <a href="login.html" class="btn btn-primary" style="padding: 1.1rem 2.75rem; font-size: 1.15rem; border-radius: 14px;">Start Free Trial</a>
-                <a href="#edu-section" class="btn btn-ghost" style="padding: 1.1rem 2.75rem; font-size: 1.15rem; border-radius: 14px; background: #ffffff; border: 1px solid #e2e8f0; color: #2d3748;">Learn More</a>
-            </div>
+        <h1 class="fadeInUp">AI-Powered Support, <br><span style="color: var(--accent);">Instantly.</span></h1>
+        <p class="fadeInUp" style="animation-delay: 0.1s;">Transform your IT service management with the world's most intelligent agent-based ticketing platform. Built for agility, designed for humans.</p>
+        <div class="fadeInUp" style="display: flex; gap: 1.5rem; justify-content: center; animation-delay: 0.2s;">
+            <a href="login.html" class="btn btn-primary" style="padding: 1.25rem 3rem; font-size: 1.1rem; border-radius: 14px;">Start Free Trial</a>
+            <a href="#edu-section" class="btn btn-ghost" style="padding: 1.25rem 3rem; font-size: 1.1rem; border-radius: 14px;">Learn More</a>
         </div>
     </header>
 
-    <section class="services-section">
-        <div class="container">
-            <h2 style="font-size: 2.5rem; text-align: center; margin-bottom: 1rem;">Solutions for every <br>support challenge</h2>
-            <p style="text-align: center; color: var(--text-muted); margin-bottom: 4rem;">Empower your team with AI-native workflows that scale.</p>
-            
-            <div class="services-grid">
-                <div class="service-card">
-                    <div class="service-icon">🤖</div>
-                    <h3>AI Triage & Routing</h3>
-                    <p>Categorize and prioritize every ticket instantly with 99% accuracy using our domain-specific LLMs.</p>
-                </div>
-                <div class="service-card">
-                    <div class="service-icon">💡</div>
-                    <h3>AI Whisperer</h3>
-                    <p>Propriative sidekick that drafts responses and provides sentiment alerts to agents in real-time.</p>
-                </div>
-                <div class="service-card">
-                    <div class="service-icon">🔗</div>
-                    <h3>Live Bridge</h3>
-                    <p>Instant collaboration rooms for high-priority incidents, bringing experts together in a single click.</p>
-                </div>
-                <div class="service-card">
-                    <div class="service-icon">⚡</div>
-                    <h3>Auto-Resolution</h3>
-                    <p>Deflect routine requests with RAG-powered auto-responses that pull from your existing knowledge base.</p>
-                </div>
-                <div class="service-card">
-                    <div class="service-icon">📊</div>
-                    <h3>Unified Analytics</h3>
-                    <p>Real-time dashboards for admins to track team performance, SLA compliance, and incident trends.</p>
-                </div>
-                <div class="service-card">
-                    <div class="service-icon">🛡️</div>
-                    <h3>Enterprise Security</h3>
-                    <p>Role-based access control and secure data handling designed for the world's most sensitive organizations.</p>
-                </div>
+    <section class="services-section container fadeInUp" style="animation-delay: 0.3s;">
+        <h2 style="font-size: 3rem; text-align: center; margin-bottom: 1rem;">Solutions for every <br>support challenge</h2>
+        <p style="text-align: center; color: var(--text-muted); margin-bottom: 5rem;">Empower your team with AI-native workflows that scale.</p>
+        
+        <div class="services-grid">
+            <div class="service-card">
+                <div class="service-icon">🤖</div>
+                <h3>AI Triage & Routing</h3>
+                <p>Categorize and prioritize every ticket instantly with 99% accuracy using our domain-specific LLMs.</p>
+            </div>
+            <div class="service-card">
+                <div class="service-icon">💡</div>
+                <h3>AI Whisperer</h3>
+                <p>Propriative sidekick that drafts responses and provides sentiment alerts to agents in real-time.</p>
+            </div>
+            <div class="service-card">
+                <div class="service-icon">⚡</div>
+                <h3>Auto-Resolution</h3>
+                <p>Deflect routine requests with RAG-powered auto-responses that pull from your knowledge base.</p>
+            </div>
+            <div class="service-card">
+                <div class="service-icon">📊</div>
+                <h3>Unified Analytics</h3>
+                <p>Real-time dashboards for admins to track team performance and incident trends.</p>
+            </div>
+            <div class="service-card">
+                <div class="service-icon">🔗</div>
+                <h3>Live Bridge</h3>
+                <p>Instant collaboration rooms for high-priority incidents in a single click.</p>
+            </div>
+            <div class="service-card">
+                <div class="service-icon">🛡️</div>
+                <h3>Enterprise Security</h3>
+                <p>Role-based access control and secure data handling for sensitive organizations.</p>
             </div>
         </div>
     </section>
 
-    <section id="edu-section" class="edu-section">
-        <h2 style="font-size: 2.5rem; text-align: center; margin-bottom: 4rem;">Things to know about IT <br>ticketing system</h2>
-        
+    <section id="edu-section" class="container fadeInUp" style="padding: 8rem 0; animation-delay: 0.4s;">
+        <h2 style="font-size: 3rem; text-align: center; margin-bottom: 5rem;">Everything you need to <br>know about IT Support</h2>
         <div class="edu-container">
             <div class="edu-sidebar">
                 <div class="edu-nav">
                     <div class="edu-nav-item active" onclick="showEdu(0)">What is a ticket?</div>
-                    <div class="edu-nav-item" onclick="showEdu(1)">Why do organizations need a system?</div>
-                    <div class="edu-nav-item" onclick="showEdu(2)">Components of IT ticketing</div>
-                    <div class="edu-nav-item" onclick="showEdu(3)">Going beyond ticketing with ITSM</div>
-                    <div class="edu-nav-item" onclick="showEdu(4)">ITSM vs. Ticketing systems</div>
-                    <div class="edu-nav-item" onclick="showEdu(5)">Benefits of our AI-Support</div>
+                    <div class="edu-nav-item" onclick="showEdu(1)">Why use a system?</div>
+                    <div class="edu-nav-item" onclick="showEdu(2)">Core Components</div>
+                    <div class="edu-nav-item" onclick="showEdu(3)">ITSM vs Ticketing</div>
+                    <div class="edu-nav-item" onclick="showEdu(4)">AI Benefits</div>
                 </div>
             </div>
-            
             <div class="edu-content" id="edu-content-box">
-                <h3 style="font-size: 2rem; margin-bottom: 1.5rem;">What is a ticket?</h3>
-                <p style="font-size: 1.1rem; color: #4b5563;">
-                    An IT ticket is a formal record of a user's request for help, a report of an issue, or a request for a new service. It captures the who, what, and when of the issue, allowing the support team to track it until resolution.
-                </p>
-                <p style="margin-top: 1rem; font-size: 1.1rem; color: #4b5563;">
-                    With our AI-Support, a ticket is more than just a record—it's the start of an intelligent workflow where AI agents assist in triage and resolution from the moment of submission.
-                </p>
+                <h3 style="font-size: 2.25rem; margin-bottom: 1.5rem;">What is a ticket?</h3>
+                <p style="font-size: 1.25rem; color: var(--text-secondary);">An IT ticket is a formal record of a user's request for help. It captures the who, what, and when of an issue, allowing teams to track it until resolution.</p>
             </div>
         </div>
     </section>
 
-    <!-- Main Content: Information -->
-    <main class="container" style="padding-bottom: 5rem;">
-        <div class="glass-card" style="text-align: center; margin-top: 2rem;">
-            <h2>Why AI Ticket System?</h2>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2rem; margin-top: 2rem;">
-                <div>
-                    <h3>🚀 Rapid Response</h3>
-                    <p>Tickets are analyzed and categorized by AI in seconds, ensuring the right team sees them immediately.</p>
-                </div>
-                <div>
-                    <h3>🧠 Intelligent Routing</h3>
-                    <p>Our RAG engine uses historical data to provide instant answers to common questions.</p>
-                </div>
-                <div>
-                    <h3>📊 Performance Metrics</h3>
-                    <p>Detailed analytics for administrators to monitor team performance and response times.</p>
-                </div>
-            </div>
-        </div>
-    </main>
-
-    <!-- Footer -->
-    <footer style="padding: 4rem; text-align: center; border-top: 1px solid var(--glass-border); margin-top: 4rem;">
-        <p style="color: var(--text-muted);">&copy; 2026 AI-Support. The future of ITSM.</p>
+    <footer style="padding: 6rem 0; text-align: center; border-top: 1px solid var(--border); margin-top: 4rem;">
+        <p style="color: var(--text-muted); font-weight: 500;">&copy; 2026 AI Support. The future of IT Service Management.</p>
     </footer>
 
     <script src="auth.js"></script>
     <script>
         const eduData = [
-            {
-                title: "What is a ticket?",
-                content: "An IT ticket is a formal record of a user's request for help, a report of an issue, or a request for a new service. It captures the who, what, and when of the issue, allowing the support team to track it until resolution."
-            },
-            {
-                title: "Why do organizations need a system?",
-                content: "Without a centralized system, support requests get lost in emails and spreadsheets. A ticketing system ensures accountability, prioritization, and provides data to identify recurring problems."
-            },
-            {
-                title: "Components of IT ticketing",
-                content: "Key components include the submission portal, the agent dashboard, automated triage, service level agreements (SLAs), and a knowledge base."
-            },
-            {
-                title: "Going beyond ticketing with ITSM",
-                content: "IT Service Management (ITSM) moves from reactive fixing to proactive service delivery, aligning IT goals with business outcomes."
-            },
-            {
-                title: "ITSM vs. Ticketing systems",
-                content: "A ticketing system is a tool; ITSM is a discipline. While a ticketing system handles the communication, ITSM covers the entire lifecycle of IT services."
-            },
-            {
-                title: "Benefits of our AI-Support",
-                content: "By integrating AI into every step, we reduce time-to-resolution by up to 70% and allow agents to focus on complex tasks while AI handles the routine."
-            }
+            { title: "What is a ticket?", content: "An IT ticket is a formal record of a user's request for help. It captures the who, what, and when of an issue, allowing teams to track it until resolution." },
+            { title: "Why use a system?", content: "A ticketing system ensures accountability, prioritization, and provides data to identify recurring problems that need permanent fixes." },
+            { title: "Core Components", content: "Key components include the submission portal, agent dashboard, automated triage, SLAs, and a robust knowledge base." },
+            { title: "ITSM vs Ticketing", content: "Ticketing is a tool; ITSM is a discipline. ITSM covers the entire lifecycle of IT services, ensuring they align with business needs." },
+            { title: "AI Benefits", content: "Integrating AI reduces time-to-resolution by up to 70%, allowing agents to focus on complex tasks while AI handles routine queries." }
         ];
 
         function showEdu(index) {
             const box = document.getElementById('edu-content-box');
-            const items = document.querySelectorAll('.edu-nav-item');
-            
-            // Update nav
-            items.forEach((item, i) => item.classList.toggle('active', i === index));
-            
-            // Update content with animation
+            document.querySelectorAll('.edu-nav-item').forEach((item, i) => item.classList.toggle('active', i === index));
             box.style.opacity = '0';
             setTimeout(() => {
                 box.innerHTML = `
-                    <h3 style="font-size: 2rem; margin-bottom: 1.5rem; animation: fadeInUp 0.4s ease-out;">${eduData[index].title}</h3>
-                    <p style="font-size: 1.1rem; color: #4b5563; animation: fadeInUp 0.4s ease-out 0.1s; fill-mode: both;">${eduData[index].content}</p>
+                    <h3 style="font-size: 2.25rem; margin-bottom: 1.5rem; animation: fadeInUp 0.4s ease-out;">${eduData[index].title}</h3>
+                    <p style="font-size: 1.25rem; color: var(--text-secondary); animation: fadeInUp 0.4s ease-out 0.1s; fill-mode: both;">${eduData[index].content}</p>
                 `;
                 box.style.opacity = '1';
             }, 200);
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            const token = getToken();
             const user = getUser();
-            if (token && user) {
-                document.getElementById('login-link').classList.add('hidden');
-                document.getElementById('nav-auth').innerHTML += `
-                    <a href="portal.html" class="btn btn-primary">Go to Portal</a>
-                `;
+            if (user) {
+                document.getElementById('nav-login-link').style.display = 'none';
+                document.getElementById('nav-auth').innerHTML = `
+                    <a href="portal.html" class="btn btn-primary">Go to Dashboard</a>
+                    <a href="#" onclick="logout()">Logout</a>
+                ` + document.getElementById('nav-auth').innerHTML;
             }
         });
     </script>
     <script src="whisper-bot.js"></script>
 </body>
-
 </html>
